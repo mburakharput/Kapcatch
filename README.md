@@ -1,0 +1,54 @@
+# Kapcatch
+
+![Kapcatch](branding/kapcatch.png)
+
+Kapcatch, Windows için Türkçe bir indirme merkezi ve Chrome/Edge eklentisidir.
+
+Video ve görselleri kaynak gönderinin başlığıyla listeler. YouTube videoları ile Shorts ayrı filtrelerde gösterilir. X ana akışında doğrudan ve alıntılanmış gönderilerin videoları algılanır. YouTube ve X ana sayfalarında liste, kaydırdıkça görünür gönderilere göre güncellenir.
+
+- Video ve ses biçimi ile kalite seçimi
+- İndirilenler klasörü ve farklı kayıt konumu seçimi
+- Kuyruk, aktarım boyutu, hız, kalan süre ve geçmiş
+- Araç çubuğu simgesi üzerinde indirme özeti
+- X ve Instagram gönderi fotoğraflarında seçim ve ZIP arşivi
+- Açık sosyal platformu gösteren simge
+
+İndirme, kullanıcının İndir veya ZIP indir düğmesine basmasıyla başlar. Platform erişimi gönderiye, oturum gereksinimine ve kaynak hizmetin yanıtına bağlıdır. Henüz sayfaya yüklenmemiş fotoğraflar görüntülendikçe algılanır.
+
+Sürüm 0.3.0, önceki eklenti ve masaüstü düzeltmelerini aynı Windows paketinde toplar.
+
+Kurulum için GitHub Releases bölümündeki Kapcatch-Setup-0.3.0.exe dosyasını çalıştırın. Güncelleme sırasında uygulama ve tarayıcıyı kapatın. Kurucu dosyanın kullanımda olduğunu bildirirse eski motorun kapanması gerekir.
+
+Eklentiyi bağlamak için aşağıdaki adımları uygulayın.
+
+1. Kapcatch içindeki Tarayıcılar ekranını açın.
+2. Chrome veya Edge eklentiler sayfasını açın.
+3. Geliştirici modu ve Paketlenmemiş öğe yükle seçenekleriyle kurulumdaki extension klasörünü seçin.
+4. Tarayıcının gösterdiği kimliği Kapcatch'e yapıştırıp Bağla düğmesine basın.
+5. Güncellemeden sonra eklentiyi yeniden yükleyip açık sosyal medya sekmesini yenileyin.
+
+Mevcut kurulumlar için iç klasör adı KLIPIVO, bağlantı kimliği com.prism.manager ve motorun iç dosya adları korunur. Tarayıcı güvenlik onayları kullanıcının denetimindedir.
+
+Kaynak yapısı aşağıdaki bileşenlerden oluşur.
+
+- desktop — Windows arayüzü
+- prism-extension — React ve TypeScript tarayıcı eklentisi
+- prism-engine — yerel indirme motoru ve HTTP API
+- native-messaging — tarayıcı bağlantısı, klasör seçimi ve fotoğraf arşivi
+- installer — güncel Windows derleme betiği ve Inno Setup tanımı
+- branding ve licenses — simgeler ve üçüncü taraf bildirimleri
+- tests — native host ve dağıtım kontrolleri
+
+Kaynaktan derleme için Windows x64, Python 3.13, Node.js, FFmpeg, FFprobe, Deno ve Inno Setup 6 gerekir. Medya araçları PATH içinde bulunmalıdır.
+
+Proje kökünde PowerShell ile çalıştırın.
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1
+
+Betik bağımlılıkları yükler, testleri çalıştırır ve EXE'leri paketler. Eksik motor, native host veya medya bileşeni derlemeyi durdurur. Inno Setup hem sistem hem kullanıcının LocalAppData altındaki Programs klasöründe aranır.
+
+Eklentiyi geliştirmek için prism-extension klasöründe npm ci, npm run typecheck, npm test ve npm run build komutlarını kullanın.
+
+Doğrulamanın kapsamı TEST-RAPORU.md dosyasında, üçüncü taraf bileşenleri licenses klasöründedir. Bazı eski motor testleri canlı bir motor veya eski istemci arayüzü bekler. Bu testlerin sınırlamaları raporda ayrıca belirtilmiştir.
+
+GitHub deposuna bu kaynak klasörünün içeriği yüklenir. Windows EXE'si ve dağıtım ZIP'i GitHub Releases dosyaları olarak eklenir.
