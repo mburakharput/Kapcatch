@@ -1,0 +1,223 @@
+/**
+ * Service Worker — arka plan görevi.
+ * 
+ * Sorumluluklar:
+ * 1. İndirme yönetimi
+ * 2. Durum kalıcılığı (chrome.storage.local)
+ * 3. Motor durum senkronizasyonu (periyodik polling)
+ * 4. Mesaj yönlendirme (popup ↔ background)
+ * 
+ * Service Worker restart dayanıklılığı:
+ * - Service worker 5 dakika sonra suspend olabilir
+ * - Rehydration: storage'dan görevleri yükle, motor'dan durumları sor
+ * - Popup kapalı olsa bile görevler devam et
+ */
+
+import { toolbarSummary } from './toolbarPreview';
+import { DownloadManager } from './downloadManager';
+import { StorageService } from './storageService';
+import { nativeMessenger } from './nativeMessenger';
+import type {
+  Message,
+  StartDownloadPayload,
+  ScanPagePayload,
+} from '../shared/types';
+
+const storage = new StorageService();
+const downloadManager = new DownloadManager(storage);
+let previewTimer: ReturnType<typeof setInterval> | undefined;
+let previewUpdating=false;
+
+async function updateToolbar(reconcile=false) {
+  if (previewUpdating) return;
+  previewUpdating=true;
+  try {
+    if(reconcile)await downloadManager.reconcileMotorTasks();
+    const [tasks,history]=await Promise.all([storage.getDownloads(),storage.getHistory()]);
+    const summary=toolbarSummary(tasks,history);
+    await Promise.all([
+      chrome.action.setTitle({title:summary.title}),
+      chrome.action.setBadgeText({text:summary.badge}),
+      chrome.action.setBadgeBackgroundColor({color:'#4169e1'}),
+    ]);
+    if(summary.active && !previewTimer) {
+      previewTimer=setInterval(()=>void updateToolbar(true),2000);
+    } else if(!summary.active && previewTimer) {
+      clearInterval(previewTimer);
+      previewTimer=undefined;
+    }
+  } catch(error) {
+    console.warn('Kapcatch simge durumu güncellenemedi',error);
+  } finally {
+    previewUpdating=false;
+  }
+}
+
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area==='local' && (changes.prism_downloads || changes.prism_history)) {
+    void updateToolbar();
+  }
+});
+
+
+// ===== Service Worker Startup =====
+// Rehydration: storage'dan görevleri yükle
+(async () => {
+  console.log('[SW] Service Worker başlatılıyor...');
+  await downloadManager.reconcileWithChromeDownloads();
+  await downloadManager.reconcileMotorTasks();
+  await downloadManager.checkMotorHealth();
+  await updateToolbar();
+  console.log('[SW] Rehydration tamamlandı');
+})();
+
+// ===== Periyodik Motor Sinkronizasyonu =====
+// Her 0.5 dakika motor durumunu kontrol et ve görevleri güncelle
+chrome.alarms.create('prism-motor-sync', { periodInMinutes: 0.5 });
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === 'prism-motor-sync') {
+    (async () => {
+      console.log('[SW] Motor sinkronizasyonu başlıyor...');
+      await downloadManager.reconcileMotorTasks();
+      await downloadManager.checkMotorHealth();
+      await updateToolbar();
+    })();
+  }
+});
+
+// ===== Mesaj Dinleyicisi =====
+chrome.runtime.onMessage.addListener(
+  (message: Message, sender, sendResponse) => {
+    handleMessage(message, sender, sendResponse);
+    return true; // async yanıt
+  }
+);
+
+async function handleMessage(
+  message: Message,
+  sender: chrome.runtime.MessageSender,
+  sendResponse: (response?: unknown) => void
+): Promise<void> {
+  try {
+    // Only our extension pages may perform privileged actions.
+    const ui = sender.id === chrome.runtime.id && !sender.tab &&
+      !!sender.url?.startsWith(chrome.runtime.getURL(''));
+    if (!ui && message.type !== 'SCAN_PAGE') throw new Error('Yetkisiz istek');
+    console.log(`[SW] Message: ${message.type}`);
+
+    switch (message.type) {
+      case 'SCAN_PAGE': {
+        const tabId = (message.payload as ScanPagePayload)?.tabId ?? sender.tab?.id;
+        if (!tabId) {
+          sendResponse({ error: 'Tab ID bulunamadı' });
+          return;
+        }
+        const result = await chrome.tabs.sendMessage(tabId, {
+          type: 'SCAN_PAGE',
+        });
+        sendResponse(result);
+        break;
+      }
+
+      case 'START_DOWNLOAD': {
+        const payload = message.payload as StartDownloadPayload;
+        const task = await downloadManager.startDownload(payload);
+        sendResponse({ task });
+        break;
+      }
+
+      case 'PAUSE_DOWNLOAD': {
+        const taskId = message.payload as string;
+        await downloadManager.pauseDownload(taskId);
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'RESUME_DOWNLOAD': {
+        const taskId = message.payload as string;
+        await downloadManager.resumeDownload(taskId);
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'CANCEL_DOWNLOAD': {
+        const taskId = message.payload as string;
+        await downloadManager.cancelDownload(taskId);
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'GET_DOWNLOADS': {
+        // Motor görevlerinin en son durumunu sor
+        await downloadManager.reconcileMotorTasks();
+        const downloads = await storage.getDownloads();
+        const history = await storage.getHistory();
+        const motorHealth = await storage.getMotorHealth();
+        sendResponse({ downloads, history, motorHealth });
+        break;
+      }
+
+      case 'DEFAULT_FOLDER': {
+        sendResponse(await nativeMessenger.defaultFolder());
+        break;
+      }
+      case 'ARCHIVE_IMAGES': {
+        const payload = message.payload as {images: import('../shared/types').MediaItem[]; userConfirmed:boolean};
+        if (payload?.userConfirmed !== true) throw new Error('ZIP indirme onayı gerekli');
+        sendResponse({task:await downloadManager.archiveImages(payload.images)});
+        break;
+      }
+      case 'PICK_FOLDER': {
+        sendResponse(await nativeMessenger.pickFolder());
+        break;
+      }
+      case 'VALIDATE_FOLDER': {
+        sendResponse(await nativeMessenger.validateFolder(String(message.payload || '')));
+        break;
+      }
+      case 'GET_MEDIA_FORMATS': {
+        const pageUrl = (message.payload as {pageUrl?: string})?.pageUrl;
+        if (!pageUrl) { sendResponse({error:'Bağlantı eksik'}); break; }
+        sendResponse(await nativeMessenger.formats(pageUrl));
+        break;
+      }
+
+      case 'GET_HISTORY': {
+        const history = await storage.getHistory();
+        sendResponse({ history });
+        break;
+      }
+
+      case 'GET_MOTOR_HEALTH': {
+        const motorHealth = await storage.getMotorHealth();
+        sendResponse({ motorHealth });
+        break;
+      }
+
+      case 'GET_SETTINGS': {
+        const settings = await storage.getSettings();
+        sendResponse({ settings });
+        break;
+      }
+
+      case 'SAVE_SETTINGS': {
+        await storage.saveSettings(message.payload as Parameters<typeof storage.saveSettings>[0]);
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'CLEAR_HISTORY': {
+        await storage.clearHistory();
+        sendResponse({ ok: true });
+        break;
+      }
+
+      default:
+        sendResponse({ error: 'Bilinmeyen mesaj tipi' });
+    }
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    console.error(`[SW] Error: ${error}`);
+    sendResponse({ error });
+  }
+}

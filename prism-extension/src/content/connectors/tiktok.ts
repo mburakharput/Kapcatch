@@ -1,0 +1,44 @@
+/**
+ * TikTok Bağlayıcısı
+ * TikTok videolarındaki doğrudan CDN video akışlarını tespit eder.
+ */
+
+import { BaseConnector } from './base';
+import type { MediaItem } from '../../shared/types';
+import { urlToId, isSafeUrl, sanitizeFilename } from '../../shared/utils';
+
+export class TikTokConnector extends BaseConnector {
+  matches(url: string): boolean {
+    return /^(https?:\/\/)?(www\.)?(tiktok\.com|vm\.tiktok\.com)\//i.test(url);
+  }
+
+  async detect(pageUrl: string, pageTitle: string): Promise<MediaItem[]> {
+    const items: MediaItem[] = [];
+    const now = Date.now();
+
+    // 1. TikTok HTML5 Video etiketleri
+    const videos = document.querySelectorAll('video');
+    videos.forEach((video) => {
+      const src = video.currentSrc || video.src;
+      const title = this.videoTitle(video, pageTitle);
+      if (src && isSafeUrl(src)) {
+        items.push({
+          id: urlToId(src),
+          url: src,
+          type: 'video',
+          source: 'connector',
+          filename: `${sanitizeFilename(title).slice(0, 100)}.mp4`,
+          mimeType: 'video/mp4',
+          pageUrl,
+          pageTitle: title,
+          detectedAt: now,
+          downloadable: true,
+          label: title,
+          thumbnailUrl: video.poster || undefined,
+        });
+      }
+    });
+
+    return items;
+  }
+}

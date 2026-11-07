@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>Test: Görseller İçerikli Sayfa</title>
+  <style>
+    body { font-family: system-ui; padding: 20px; background: #f5f5f5; }
+    .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    img { width: 100%; height: 200px; object-fit: cover; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Prism Test — Görseller</h1>
+
+  <!-- Standart img -->
+  <div class="gallery">
+    <img src="https://picsum.photos/800/600?random=1" alt="Görsel 1" width="800" height="600">
+    <img src="https://picsum.photos/1200/800?random=2" alt="Görsel 2" width="1200" height="800">
+    <img src="https://picsum.photos/1600/900?random=3" alt="Görsel 3" width="1600" height="900">
+  </div>
+
+  <!-- srcset ile yüksek çözünürlük -->
+  <img
+    src="https://picsum.photos/400/300?random=4"
+    srcset="https://picsum.photos/400/300?random=4 400w,
+            https://picsum.photos/800/600?random=4 800w,
+            https://picsum.photos/1600/1200?random=4 1600w"
+    sizes="(max-width: 600px) 400px, 800px"
+    alt="Yüksek çözünürlük görsel"
+    width="800"
+    height="600"
+  >
+
+  <!-- picture öğesi -->
+  <picture>
+    <source
+      media="(min-width: 1200px)"
+      srcset="https://picsum.photos/1920/1080?random=5 1920w"
+    >
+    <source
+      media="(min-width: 800px)"
+      srcset="https://picsum.photos/1200/800?random=5 1200w"
+    >
+    <img src="https://picsum.photos/800/600?random=5" alt="Picture öğesi" width="800" height="600">
+  </picture>
+
+  <!-- Dekoratif ikon (filtreli olmalı) -->
+  <img src="https://picsum.photos/16/16?random=99" alt="ikon" width="16" height="16">
+  <img src="https://picsum.photos/32/32?random=98" alt="küçük ikon" width="32" height="32">
+
+  <!-- Open Graph görsel -->
+  <meta property="og:image" content="https://picsum.photos/1200/630?random=10">
+  <meta property="og:image:type" content="image/jpeg">
+</body>
+</html>

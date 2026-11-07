@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>Test: Lazy Loading Görseller</title>
+  <style>
+    body { font-family: system-ui; padding: 20px; }
+    .lazy-item { margin: 16px 0; }
+  </style>
+</head>
+<body>
+  <h1>Prism Test — Lazy Loading</h1>
+
+  <!-- data-src ile lazy loading -->
+  <div class="lazy-item">
+    <img
+      data-src="https://picsum.photos/800/600?random=20"
+      src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+      alt="Lazy görsel 1"
+      width="800"
+      height="600"
+    >
+  </div>
+
+  <div class="lazy-item">
+    <img
+      data-src="https://picsum.photos/1200/800?random=21"
+      src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+      alt="Lazy görsel 2"
+      width="1200"
+      height="800"
+    >
+  </div>
+
+  <!-- data-srcset ile lazy loading -->
+  <div class="lazy-item">
+    <img
+      data-srcset="https://picsum.photos/400/300?random=22 400w, https://picsum.photos/800/600?random=22 800w"
+      src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+      alt="Lazy srcset görsel"
+    >
+  </div>
+
+  <script>
+    // Basit lazy loader simülasyonu
+    document.addEventListener('DOMContentLoaded', () => {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            const img = entry.target;
+            const dataSrc = img.getAttribute('data-src');
+            if (dataSrc) img.src = dataSrc;
+            observer.unobserve(img);
+          }
+        });
+      });
+      document.querySelectorAll('[data-src]').forEach(img => observer.observe(img));
+    });
+  </script>
+</body>
+</html>

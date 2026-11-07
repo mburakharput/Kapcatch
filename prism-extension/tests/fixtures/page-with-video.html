@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>Test: Video İçerikli Sayfa</title>
+  <style>
+    body { font-family: system-ui; padding: 20px; background: #111; color: #eee; }
+    video { max-width: 640px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Prism Test — Video</h1>
+  <p>Bu sayfa, medya algılama testleri için kullanılan yerleşik bir video öğesi içerir.</p>
+
+  <video controls width="640" preload="metadata">
+    <source src="https://www.w3schools.com/html/mov_bbb.mp4" type="video/mp4">
+    <source src="https://sample-videos.com/zip/10mb.zip" type="video/webm">
+    Tarayıcınız video öğesini desteklemiyor.
+  </video>
+
+  <!-- İkinci video: data-src ile lazy -->
+  <video data-src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+         controls width="320" style="display:none;">
+  </video>
+
+  <!-- Open Graph simülasyonu -->
+  <meta property="og:video" content="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4">
+  <meta property="og:video:type" content="video/mp4">
+</body>
+</html>

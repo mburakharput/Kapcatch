@@ -1,0 +1,133 @@
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.1s;
+}
+
+.row:last-child { border-bottom: none; }
+.row:hover { background: var(--bg-secondary); }
+
+.statusIcon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.statusIcon.complete {
+  background: rgba(30,142,62,0.12);
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.statusIcon.failed {
+  background: rgba(217,48,37,0.12);
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.filename {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progressBar {
+  height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+  transition: width 0.3s;
+}
+
+.details {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.statusLabel {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.s_in_progress { color: var(--accent); }
+.s_completed { color: var(--success); }
+.s_failed, .s_cancelled { color: var(--error); }
+.s_paused { color: var(--warning); }
+.s_pending, .s_idle { color: var(--text-secondary); }
+
+.bytes, .percent {
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.error {
+  font-size: 10px;
+  color: var(--error);
+}
+
+.controls {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ctrlBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transition: all 0.15s;
+}
+
+.ctrlBtn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.cancelBtn:hover {
+  background: rgba(217,48,37,0.1);
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.row{border-radius:10px;transition:background .15s}.progressBar{height:7px;border-radius:8px;background:var(--bg-secondary);overflow:hidden}.progressFill{background:linear-gradient(90deg,#00d4e8,#447afa,#a54efb);border-radius:8px;min-height:7px}.statusLabel{font-weight:650}
