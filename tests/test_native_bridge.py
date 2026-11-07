@@ -1,0 +1,59 @@
+import io
+import json
+import struct
+import sys
+import unittest
+from urllib.error import HTTPError
+from unittest.mock import patch
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'native-messaging'))
+import native_host
+class NativeHostTests(unittest.TestCase):
+    def test_no_download_without_confirmation(self):
+        with patch.object(native_host,'request') as call:
+            with self.assertRaises(ValueError):
+                native_host.dispatch({'type':'download','media':{'url':'https://example.org/video','type':'video'}})
+            call.assert_not_called()
+    def test_formats_only_metadata_route(self):
+        with patch.object(native_host,'request',return_value={'formats':[]}) as call:
+            native_host.dispatch({'type':'formats','pageUrl':'https://x.com/u/status/123'})
+            self.assertEqual(call.call_args.args[:2],('POST','/api/formats'))
+    def test_missing_format_route_reports_old_motor_without_restarting_it(self):
+        with patch.object(native_host, 'TOKEN') as token, patch.object(native_host, 'urlopen') as open_url, \
+                patch.object(native_host.subprocess, 'Popen') as launch:
+            token.read_text.return_value = 'test-token'
+            open_url.side_effect = HTTPError(native_host.BASE, 404, 'Not Found', {}, None)
+            with self.assertRaisesRegex(RuntimeError, 'biçim sorgusu bulunamadı'):
+                native_host.dispatch({'type': 'formats', 'pageUrl': 'https://x.com/u/status/123'})
+            launch.assert_not_called()
+    def test_bridge_info_and_health_capabilities(self):
+        info = native_host.dispatch({'type':'bridge_info'})
+        self.assertGreaterEqual(info['bridge_protocol_version'], 2)
+        self.assertTrue(info['supports_formats'])
+        with patch.object(native_host, 'request', return_value={'status':'ok'}):
+            health = native_host.dispatch({'type':'health'})
+        self.assertEqual(health['bridge_protocol_version'], info['bridge_protocol_version'])
+    def test_resume_requires_confirmation(self):
+        with patch.object(native_host,'request') as call:
+            with self.assertRaises(ValueError):
+                native_host.dispatch({'type':'resume','taskId':'task_123'})
+            call.assert_not_called()
+    def test_dispatch_rejects_unknown(self):
+        with self.assertRaises(ValueError):
+            native_host.dispatch({'type':'arbitrary'})
+    def test_rejects_invalid_url(self):
+        with self.assertRaises(ValueError):
+            native_host.dispatch({'type':'download','media':{'url':'file:///secret','type':'video'}})
+    def test_protocol_frame(self):
+        msg=json.dumps({'type':'health'}).encode()
+        src=io.BytesIO(struct.pack('<I',len(msg))+msg)
+        dst=io.BytesIO()
+        class I: buffer=src
+        class O: buffer=dst
+        with patch.object(sys,'stdin',I()),patch.object(sys,'stdout',O()),patch.object(native_host,'dispatch',return_value={'status':'ok'}):
+            native_host.run()
+        data=dst.getvalue()
+        self.assertEqual(json.loads(data[4:])['data']['status'],'ok')
+        self.assertEqual(struct.unpack('<I',data[:4])[0],len(data)-4)
+if __name__=='__main__':unittest.main()
+

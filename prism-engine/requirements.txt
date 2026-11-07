@@ -1,0 +1,22 @@
+# Prism Download Manager — Python Motor Bağımlılıkları
+# Windows 10+ | Python 3.8+
+
+# Medya İndirme (subprocess ile çalıştırılır, pip install gerekmez)
+yt-dlp[default,curl-cffi]>=2026.10.26
+yt-dlp-ejs>=0.8.0
+gallery-dl>=1.27.0
+
+# Web API
+fastapi>=0.104.0
+uvicorn>=0.24.0
+pydantic>=2.0.0
+
+# Windows İçin
+pywin32>=306
+python-dotenv>=1.0.0
+
+# Testing
+pytest>=7.4.0
+pytest-asyncio>=0.21.0
+requests>=2.31.0
+httpx>=0.24.0

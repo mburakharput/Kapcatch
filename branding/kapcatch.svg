@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Kapcatch logosu">
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#111D34"/>
+  <path d="M59 61h29v54l54-54h37l-67 67 67 67h-37l-54-54v54H59z" fill="#F7FAFF"/>
+  <path d="M184 106h27v44h-27v-12h15v-20h-15z" fill="#BCF65C"/>
+</svg>
