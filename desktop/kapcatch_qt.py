@@ -15,8 +15,9 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, QSize
 from PySide6.QtGui import QIcon
+from media_cards import MediaCard, fetch_thumbnail, safe_thumbnail_url
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
@@ -52,6 +53,12 @@ QPushButton#nav { background:transparent; border:0; text-align:left; padding:13p
 QPushButton#nav:checked { background:#2a3c62; }
 QProgressBar { border:0; border-radius:5px; background:#314058; height:8px; color:transparent; }
 QProgressBar::chunk { background:#5779ff; border-radius:5px; }
+QListWidget::item { border-radius:12px; margin:3px; }
+QListWidget::item:selected { background:#2c4069; }
+QWidget#mediaCard { background:transparent; }
+QLabel#thumb { background:#233653; border:1px solid #3c5477; border-radius:9px; font-size:21pt; }
+QLabel#mediaTitle { color:#edf3ff; }
+QLabel#mediaMeta { color:#acbedb; }
 """
 
 
@@ -75,6 +82,12 @@ QPushButton#nav { background:transparent; border:0; text-align:left; padding:13p
 QPushButton#nav:checked { background:#dce6fa; color:#16294e; }
 QProgressBar { border:0; border-radius:5px; background:#e5ecf5; height:8px; color:transparent; }
 QProgressBar::chunk { background:#5779ff; border-radius:5px; }
+QListWidget::item { border-radius:12px; margin:3px; }
+QListWidget::item:selected { background:#dce6fa; }
+QWidget#mediaCard { background:transparent; }
+QLabel#thumb { background:#edf2f9; border:1px solid #cdd9e9; border-radius:9px; font-size:21pt; }
+QLabel#mediaTitle { color:#14213a; }
+QLabel#mediaMeta { color:#52617a; }
 """
 
 
@@ -236,6 +249,10 @@ class Kapcatch(QMainWindow):
         self.resize(1160, 755)
         self.setMinimumSize(860, 620)
         self.pool = QThreadPool.globalInstance()
+        self.thumb_pool = QThreadPool(self)
+        self.thumb_pool.setMaxThreadCount(3)
+        self.thumb_cache = {}
+        self.thumb_pending = set()
         self.settings = settings_read()
         self.formats = []
         self.media = []
@@ -431,17 +448,51 @@ class Kapcatch(QMainWindow):
         self.media_list.clear()
         category = self.media_filter.currentIndex()
         allowed = {0: None, 1: 'video', 2: 'image', 3: 'audio'}[category]
-        for item in self.media:
-            if allowed and item.get('type') != allowed:
+        count = 0
+        for media in self.media:
+            if allowed and media.get('type') != allowed:
                 continue
-            title = str(item.get('title') or 'Medya').strip()[:120]
-            kind = {'video': 'Video', 'image': 'Görsel', 'audio': 'Ses'}.get(item.get('type'), 'Medya')
-            site = str(item.get('platform') or '')
-            line = QListWidgetItem(f"  {kind}  •  {site}\n  {title}")
-            line.setData(Qt.ItemDataRole.UserRole, item)
-            self.media_list.addItem(line)
-            if selected_id == item.get('id'):
-                self.media_list.setCurrentItem(line)
+            entry = QListWidgetItem()
+            entry.setSizeHint(QSize(0, 92))
+            entry.setData(Qt.ItemDataRole.UserRole, media)
+            self.media_list.addItem(entry)
+            card = MediaCard(media)
+            self.media_list.setItemWidget(entry, card)
+            if selected_id == media.get('id'):
+                self.media_list.setCurrentItem(entry)
+            thumbnail = safe_thumbnail_url(media.get('thumbnailUrl'))
+            if thumbnail and count < 32:
+                self.load_thumbnail(thumbnail)
+                count += 1
+        if not self.media:
+            self.media_list.addItem('Henüz medya algılanmadı. Tarayıcıda desteklenen bir sayfayı açın.')
+
+    def load_thumbnail(self, url):
+        if url in self.thumb_cache:
+            self.apply_thumbnail_to_cards(url, self.thumb_cache[url])
+            return
+        if url in self.thumb_pending:
+            return
+        self.thumb_pending.add(url)
+        job = Job(lambda: fetch_thumbnail(url))
+        def complete(data):
+            self.thumb_pending.discard(url)
+            if len(self.thumb_cache) >= 48:
+                self.thumb_cache.pop(next(iter(self.thumb_cache)))
+            self.thumb_cache[url] = data
+            self.apply_thumbnail_to_cards(url, data)
+        job.signals.result.connect(complete)
+        job.signals.error.connect(lambda _: self.thumb_pending.discard(url))
+        self.thumb_pool.start(job)
+
+    def apply_thumbnail_to_cards(self, url, data):
+        for index in range(self.media_list.count()):
+            item = self.media_list.item(index)
+            media = item.data(Qt.ItemDataRole.UserRole) or {}
+            if safe_thumbnail_url(media.get('thumbnailUrl')) == url:
+                widget = self.media_list.itemWidget(item)
+                if isinstance(widget, MediaCard):
+                    widget.apply_thumbnail(data)
 
     def download_image_zip(self):
         selection = [item.data(Qt.ItemDataRole.UserRole) or {}
