@@ -41,6 +41,7 @@ export class NativeMessenger {
       media:{
         output_dir: payload.outputDir,
         url: payload.mediaItem.url,
+        title: payload.mediaItem.label || payload.mediaItem.filename || '',
         type: payload.mediaItem.type,
         format_spec: payload.selectedFormat ? String(payload.selectedFormat) : undefined,
         output_format: payload.outputFormat || 'mp4',
