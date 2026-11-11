@@ -73,6 +73,7 @@ class VerifiedReleaseTests(unittest.TestCase):
             {"digest": "sha256:invalid"},
             {"browser_download_url": "http://github.com/bad"},
             {"browser_download_url": "https://github.com.evil.test/file.exe"},
+            {"browser_download_url": "https://github.com/other/repo/releases/download/v0.5.0/fake.exe"},
             {"size": 0},
         ):
             with self.subTest(change=change):
