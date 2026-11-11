@@ -93,6 +93,8 @@ class Task:
             'id': self.id,
             'url': self.url,
             'page_url': self.page_url,
+            'output_dir': self.output_dir,
+            'format_spec': self.format_spec,
             'output_format': self.output_format,
             'max_height': self.max_height,
             'audio_bitrate': self.audio_bitrate,
