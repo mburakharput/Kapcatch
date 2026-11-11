@@ -3,6 +3,10 @@
 Bu sürüm GitHub'daki geliştirme dalında hazırlanmıştır. Windows kurulum EXE'si henüz derlenmemiş ve gerçek tarayıcı kabul testleri tamamlanmamıştır.
 
 - PySide6 tabanlı yeni Windows arayüzü ve açık/koyu tema
+- Masaüstünde görsel kapaklı medya kartları ve arka planda sınırlandırılmış küçük resim yükleme
+- Farklı sekmelerden gelen aynı medyanın tek kartta gösterilmesi
+- MP3/M4A için 128/192/256/320 kb/sn kalite seçimi
+- Kapak URL'si izin listesi, dosya boyutu ve medya türü güvenlik testleri
 - Tarayıcıdaki görünür medyaların masaüstüne pasif, süreli ve kimlik bilgisi içermeyen aktarımı
 - Videolar/görseller/sesler filtreleri; tek görsel ve seçilen fotoğrafları ZIP indirme akışı
 - Gerçek kalite, klasör, MP4/MKV/WebM/MP3/M4A seçimleri
