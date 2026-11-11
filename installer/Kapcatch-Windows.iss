@@ -58,9 +58,16 @@ Name: "{autoprograms}\Kapcatch"; Filename: "{app}\Kapcatch.exe"
 Name: "{autodesktop}\Kapcatch"; Filename: "{app}\Kapcatch.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Kapcatch.exe"; Description: "Kapcatch’i aç"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Kapcatch.exe"; Parameters: "{code:BrowserSetupArgs}"; Description: "Kapcatch’i aç"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function BrowserSetupArgs(Param: String): String;
+begin
+  Result := '';
+  if WizardIsTaskSelected('chrome') then Result := Result + ' --setup-chrome';
+  if WizardIsTaskSelected('edge') then Result := Result + ' --setup-edge';
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Selection: String;
