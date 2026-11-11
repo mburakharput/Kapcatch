@@ -343,6 +343,7 @@ class Kapcatch(QMainWindow):
         self.quality.addItem('Önce analiz et', None)
         self.format = QComboBox()
         self.format.addItems(['mp4', 'mkv', 'webm', 'mp3', 'm4a'])
+        self.format.currentTextChanged.connect(self.update_download_state)
         row.addWidget(label('Kalite'))
         row.addWidget(self.quality, 1)
         row.addWidget(label('Biçim'))
@@ -491,6 +492,12 @@ class Kapcatch(QMainWindow):
         self.selected_media = None
         self.download_btn.setEnabled(False)
 
+    def update_download_state(self):
+        is_image = bool(self.selected_media and self.selected_media.get('type') == 'image')
+        ready = bool(self.format_url and self.url.text().strip() == self.format_url)
+        audio = self.format.currentText() in ('mp3', 'm4a')
+        self.download_btn.setEnabled(not self.running and (is_image or (ready and (audio or bool(self.formats)))))
+
     def pick_folder(self):
         selection = QFileDialog.getExistingDirectory(self, 'İndirme klasörü', self.folder.text())
         if selection:
@@ -518,8 +525,8 @@ class Kapcatch(QMainWindow):
             if not self.formats:
                 self.quality.addItem('Kalite bulunamadı', None)
             self.source_title.setText(data.get('title') or 'Medya bilgisi alındı')
-            self.format_url = address if self.formats else None
-            self.download_btn.setEnabled(bool(self.formats))
+            self.format_url = address
+            self.update_download_state()
         def fail(error):
             self.running = False
             self.inspect_btn.setEnabled(True)
@@ -553,7 +560,8 @@ class Kapcatch(QMainWindow):
         if not image and (not self.format_url or self.url.text().strip() != self.format_url):
             return
         quality = self.quality.currentData()
-        if not image and not isinstance(quality, int):
+        audio = self.format.currentText() in ('mp3', 'm4a')
+        if not image and not audio and not isinstance(quality, int):
             self.failure('Önce bir kalite seçin.')
             return
         folder = self.folder.text().strip()
