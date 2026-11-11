@@ -1,8 +1,8 @@
 {
   "product": "Kapcatch",
   "version": "0.4.0-rc1",
-  "date": "2026-11-11",
-  "status": "development-candidate-not-built",
+  "date": "2026-11-12",
+  "status": "source-candidate-not-built",
   "platform": "Windows x64",
   "components": {
     "desktop": "0.4.0",
@@ -20,7 +20,10 @@
   "checks": {
     "sourceCi": "pending-final-regression",
     "browserLiveAcceptance": "not-run",
-    "installerWindowsAcceptance": "not-run"
+    "installerWindowsAcceptance": "not-run",
+    "latestSourceRegression": "not-executed-locally",
+    "repositoryStructuralChecks": "15 passed",
+    "githubActions": "auto-triggers-disabled"
   },
   "constraints": [
     "Only user-confirmed downloads",
