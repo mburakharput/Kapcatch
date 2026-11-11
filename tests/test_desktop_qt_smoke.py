@@ -41,6 +41,19 @@ class DesktopSmokeTests(unittest.TestCase):
         self.assertIn("prism-extension/dist", str(kapcatch_qt.EXTENSION).replace(chr(92), "/"))
         self.assertIn("Native Messaging", self.window.media_connection_hint.text())
 
+    def test_sidebar_brand_icon_is_left_of_name(self):
+        from PySide6.QtWidgets import QLabel
+        widget = self.window.findChild(QLabel, "brandIcon")
+        self.assertIsNotNone(widget)
+        self.assertEqual(widget.width(), 40)
+        self.assertEqual(widget.height(), 40)
+        self.assertFalse(widget.pixmap().isNull())
+        self.assertEqual(self.window.findChild(QLabel, "brand").text(), "Kapcatch")
+        self.assertEqual(
+            self.window.findChild(QLabel, "brandSubtitle").text(),
+            "MEDYA İNDİRME MERKEZİ",
+        )
+
     def test_media_view_filters_without_downloading(self):
         self.window.media = [
             {"id": "one", "title": "Video", "type": "video", "platform": "x.com"},
