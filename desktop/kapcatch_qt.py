@@ -1,0 +1,524 @@
+"""Kapcatch 0.4 desktop — modern PySide6 client for existing local engine.
+
+The browser and desktop share passive media metadata through the authenticated
+engine. Downloads are started exclusively by the user's explicit button click.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal
+from PySide6.QtWidgets import (
+    QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+    QPushButton, QStackedWidget, QVBoxLayout, QWidget, QProgressBar,
+)
+
+ROOT = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent.parent
+MOTOR = ROOT / 'prism-motor.exe'
+NATIVE = ROOT / 'prism-native-host.exe'
+EXTENSION = ROOT / 'extension'
+TOKEN = Path(os.environ.get('KLIPIVO_HOME', str(Path.home() / '.prism'))) / 'engine-token'
+SETTINGS = Path(os.environ.get('APPDATA', str(Path.home()))) / 'KLIPIVO' / 'desktop.json'
+BASE = 'http://127.0.0.1:' + os.environ.get('KLIPIVO_PORT', '9999')
+EXT_ID = re.compile(r'^[a-p]{32}$')
+
+STYLE = """
+QMainWindow, QWidget#root { background:#0b1220; color:#edf3ff; }
+QWidget { font-family:"Segoe UI"; font-size:10pt; }
+QFrame#sidebar { background:#131d30; border-right:1px solid #2b3950; }
+QFrame#card { background:#17243a; border:1px solid #30415d; border-radius:14px; }
+QLabel#brand { font-size:23pt; font-weight:700; color:#fff; }
+QLabel#title { font-size:21pt; font-weight:700; color:#fff; }
+QLabel#section { font-size:13pt; font-weight:600; color:#fff; }
+QLabel#muted { color:#aabbd3; }
+QLineEdit,QComboBox,QListWidget { background:#0e192a; border:1px solid #405270;
+ border-radius:8px; padding:8px; color:#f5f8ff; selection-background-color:#4e71e9; }
+QPushButton { background:#293b57; border:1px solid #405474; border-radius:9px;
+ color:#f3f7ff; padding:9px 12px; }
+QPushButton:hover { background:#365277; }
+QPushButton:disabled { color:#788ba6; background:#1b293d; }
+QPushButton#primary { background:#4c6af3; color:white; font-weight:600; }
+QPushButton#nav { background:transparent; border:0; text-align:left; padding:13px; }
+QPushButton#nav:checked { background:#2a3c62; }
+QProgressBar { border:0; border-radius:5px; background:#314058; height:8px; color:transparent; }
+QProgressBar::chunk { background:#5779ff; border-radius:5px; }
+"""
+
+
+def api(path: str, payload=None, timeout=12):
+    if not path.startswith('/api/'):
+        raise ValueError('Geçersiz API yolu')
+    token = TOKEN.read_text(encoding='ascii').strip()
+    data = json.dumps(payload, ensure_ascii=False).encode('utf-8') if payload is not None else None
+    request = Request(BASE + path, data=data, headers={
+        'X-Prism-Token': token, 'Content-Type': 'application/json',
+    }, method='POST' if payload is not None else 'GET')
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            return json.load(response)
+    except HTTPError as exc:
+        try:
+            detail = json.loads(exc.read(4096)).get('detail')
+        except (ValueError, AttributeError):
+            detail = None
+        raise RuntimeError(str(detail or f'Motor HTTP {exc.code}')) from exc
+
+
+def settings_read():
+    try:
+        return json.loads(SETTINGS.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def settings_save(settings):
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
+def browser_pair(browser, extension_id):
+    import winreg
+    if browser not in ('Chrome', 'Edge') or not EXT_ID.fullmatch(extension_id):
+        raise ValueError('Geçersiz tarayıcı veya eklenti kimliği')
+    if not NATIVE.is_file():
+        raise RuntimeError('Native Messaging programı kurulu değil')
+    target = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Kapcatch' / 'native' / 'com.prism.manager.json'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        previous = json.loads(target.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        previous = {}
+    origins = set(previous.get('allowed_origins', []))
+    origins.add('chrome-extension://' + extension_id + '/')
+    target.write_text(json.dumps({
+        'name': 'com.prism.manager', 'description': 'Kapcatch native host',
+        'path': str(NATIVE), 'type': 'stdio', 'allowed_origins': sorted(origins),
+    }, indent=2), encoding='utf-8')
+    vendor = 'Google\\Chrome' if browser == 'Chrome' else 'Microsoft\\Edge'
+    path = 'Software\\' + vendor + '\\NativeMessagingHosts\\com.prism.manager'
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_SET_VALUE) as key:
+        winreg.SetValueEx(key, '', 0, winreg.REG_SZ, str(target))
+
+
+class Signals(QObject):
+    result = Signal(object)
+    error = Signal(str)
+
+
+class Job(QRunnable):
+    def __init__(self, action):
+        super().__init__()
+        self.action = action
+        self.signals = Signals()
+
+    def run(self):
+        try:
+            self.signals.result.emit(self.action())
+        except Exception as exc:
+            self.signals.error.emit(str(exc))
+
+
+def label(value, name=None):
+    result = QLabel(value)
+    result.setWordWrap(True)
+    if name:
+        result.setObjectName(name)
+    return result
+
+
+def card(title):
+    frame = QFrame()
+    frame.setObjectName('card')
+    layout = QVBoxLayout(frame)
+    layout.setContentsMargins(18, 18, 18, 18)
+    layout.setSpacing(12)
+    layout.addWidget(label(title, 'section'))
+    return frame, layout
+
+
+class Kapcatch(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle('Kapcatch — İndirme Merkezi')
+        self.resize(1160, 755)
+        self.setMinimumSize(860, 620)
+        self.pool = QThreadPool.globalInstance()
+        self.settings = settings_read()
+        self.formats = []
+        self.media = []
+        self.format_url = None
+        self.running = False
+        self.motor_starting = False
+        self._ui()
+        self.setStyleSheet(STYLE)
+        self.show_page(0)
+        self.start_motor()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(4000)
+        QTimer.singleShot(1200, self.refresh)
+
+    def work(self, action, done, failed=None):
+        job = Job(action)
+        job.signals.result.connect(done)
+        job.signals.error.connect(failed or self.failure)
+        self.pool.start(job)
+
+    def failure(self, message):
+        self.status.setText('● İşlem hatası')
+        QMessageBox.warning(self, 'Kapcatch', message)
+
+    def start_motor(self):
+        if self.motor_starting:
+            return
+        if not MOTOR.is_file():
+            self.status.setText('● Motor dosyası eksik')
+            return
+        self.motor_starting = True
+        def launch():
+            try:
+                return api('/api/health')
+            except Exception:
+                subprocess.Popen([str(MOTOR), '--host', '127.0.0.1',
+                                  '--port', os.environ.get('KLIPIVO_PORT', '9999')],
+                                 cwd=str(ROOT), stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                return {}
+        def complete(_):
+            self.motor_starting = False
+            QTimer.singleShot(1100, self.refresh)
+        self.work(launch, complete, lambda error: (setattr(self, 'motor_starting', False),
+                                                   self.status.setText('● Motor başlatılamadı')))
+
+    def _ui(self):
+        root = QWidget()
+        root.setObjectName('root')
+        self.setCentralWidget(root)
+        horizontal = QHBoxLayout(root)
+        horizontal.setContentsMargins(0, 0, 0, 0)
+        horizontal.setSpacing(0)
+        sidebar = QFrame()
+        sidebar.setObjectName('sidebar')
+        sidebar.setFixedWidth(218)
+        nav = QVBoxLayout(sidebar)
+        nav.setContentsMargins(16, 24, 16, 18)
+        nav.setSpacing(5)
+        nav.addWidget(label('◈ Kapcatch', 'brand'))
+        nav.addWidget(label('MEDYA İNDİRME MERKEZİ', 'muted'))
+        nav.addSpacing(30)
+        self.names = ['Ana Sayfa', 'Medyalar', 'İndirmeler', 'Geçmiş', 'Tarayıcılar', 'Ayarlar']
+        self.buttons = []
+        for index, name in enumerate(self.names):
+            button = QPushButton('  ' + name)
+            button.setObjectName('nav')
+            button.setCheckable(True)
+            button.clicked.connect(lambda _, i=index: self.show_page(i))
+            nav.addWidget(button)
+            self.buttons.append(button)
+        nav.addStretch()
+        nav.addWidget(label('Kapcatch 0.4 • geliştirme', 'muted'))
+        horizontal.addWidget(sidebar)
+        center = QWidget()
+        layout = QVBoxLayout(center)
+        layout.setContentsMargins(26, 23, 26, 18)
+        heading = QHBoxLayout()
+        self.title = label('', 'title')
+        self.status = label('● Motor kontrol ediliyor', 'muted')
+        heading.addWidget(self.title)
+        heading.addStretch()
+        heading.addWidget(self.status)
+        layout.addLayout(heading)
+        self.stack = QStackedWidget()
+        layout.addWidget(self.stack, 1)
+        horizontal.addWidget(center, 1)
+        self.make_home()
+        self.make_media()
+        self.make_downloads()
+        self.make_history()
+        self.make_browsers()
+        self.make_settings()
+
+    def page(self):
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(15)
+        self.stack.addWidget(widget)
+        return layout
+
+    def show_page(self, index):
+        self.stack.setCurrentIndex(index)
+        self.title.setText(self.names[index])
+        for i, button in enumerate(self.buttons):
+            button.setChecked(i == index)
+        if index in (1, 2, 3):
+            self.refresh()
+
+    def make_home(self):
+        area = self.page()
+        area.addWidget(label('Bağlantıyı ekleyin, kalitesini seçin ve indirin.', 'muted'))
+        frame, form = card('Yeni indirme')
+        row = QHBoxLayout()
+        self.url = QLineEdit()
+        self.url.setPlaceholderText('https://x.com/... veya başka bir medya bağlantısı')
+        self.url.textChanged.connect(self.invalidate_analysis)
+        self.inspect_btn = QPushButton('Analiz et')
+        self.inspect_btn.setObjectName('primary')
+        self.inspect_btn.clicked.connect(self.inspect)
+        self.url.returnPressed.connect(self.inspect)
+        row.addWidget(self.url, 1)
+        row.addWidget(self.inspect_btn)
+        form.addLayout(row)
+        self.source_title = label('Bağlantı analizi bekleniyor.', 'muted')
+        form.addWidget(self.source_title)
+        row = QHBoxLayout()
+        self.quality = QComboBox()
+        self.quality.addItem('Önce analiz et', None)
+        self.format = QComboBox()
+        self.format.addItems(['mp4', 'mkv', 'webm', 'mp3', 'm4a'])
+        row.addWidget(label('Kalite'))
+        row.addWidget(self.quality, 1)
+        row.addWidget(label('Biçim'))
+        row.addWidget(self.format)
+        form.addLayout(row)
+        row = QHBoxLayout()
+        self.folder = QLineEdit(self.settings.get('output_dir') or str(Path.home() / 'Downloads'))
+        browse = QPushButton('Klasör seç')
+        browse.clicked.connect(self.pick_folder)
+        row.addWidget(self.folder, 1)
+        row.addWidget(browse)
+        form.addLayout(row)
+        self.download_btn = QPushButton('↓ İndir')
+        self.download_btn.setObjectName('primary')
+        self.download_btn.setEnabled(False)
+        self.download_btn.clicked.connect(self.download)
+        form.addWidget(self.download_btn, alignment=Qt.AlignmentFlag.AlignRight)
+        area.addWidget(frame)
+        self.counter = label('İndirme görevleri yükleniyor...', 'muted')
+        area.addWidget(self.counter)
+        area.addStretch()
+
+    def make_media(self):
+        area = self.page()
+        frame, layout = card('Tarayıcılarda algılanan medyalar')
+        layout.addWidget(label('Açık X, YouTube ve diğer desteklenen sayfalardaki medya burada görünür. '
+                               'Liste otomatik güncellenir; algılama indirme başlatmaz.', 'muted'))
+        self.media_list = QListWidget()
+        self.media_list.itemDoubleClicked.connect(lambda _: self.use_media())
+        layout.addWidget(self.media_list)
+        buttons = QHBoxLayout()
+        use = QPushButton('Seçileni analiz et')
+        use.clicked.connect(self.use_media)
+        buttons.addWidget(use)
+        buttons.addStretch()
+        layout.addLayout(buttons)
+        area.addWidget(frame)
+
+    def make_downloads(self):
+        area = self.page()
+        frame, layout = card('İndirme kuyruğu')
+        self.active_list = QListWidget()
+        layout.addWidget(self.active_list)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+        layout.addWidget(self.progress)
+        cancel = QPushButton('Seçili görevi iptal et')
+        cancel.clicked.connect(self.cancel)
+        layout.addWidget(cancel, alignment=Qt.AlignmentFlag.AlignRight)
+        area.addWidget(frame)
+
+    def make_history(self):
+        area = self.page()
+        frame, layout = card('Tamamlanan ve başarısız görevler')
+        self.history_list = QListWidget()
+        layout.addWidget(self.history_list)
+        area.addWidget(frame)
+
+    def make_browsers(self):
+        area = self.page()
+        frame, layout = card('Chrome / Edge bağlantıları')
+        layout.addWidget(label('Tarayıcının eklentiler sayfasından paketlenmemiş extension klasörünü '
+                               'yükleyip görünen kimliği bağlayın. Tarayıcı güvenlik onayı zorunludur.', 'muted'))
+        for name in ('Chrome', 'Edge'):
+            row = QHBoxLayout()
+            entry = QLineEdit(self.settings.get(name.lower() + '_id', ''))
+            entry.setPlaceholderText(name + ' eklenti kimliği (32 karakter)')
+            button = QPushButton(name + ' bağla')
+            button.clicked.connect(lambda _, n=name, e=entry: self.pair(n, e.text().strip()))
+            row.addWidget(label(name))
+            row.addWidget(entry, 1)
+            row.addWidget(button)
+            layout.addLayout(row)
+        layout.addWidget(label('Eklenti: ' + str(EXTENSION), 'muted'))
+        area.addWidget(frame)
+        area.addStretch()
+
+    def make_settings(self):
+        area = self.page()
+        frame, layout = card('Durum ve ayarlar')
+        layout.addWidget(label('Motor: ' + str(MOTOR), 'muted'))
+        layout.addWidget(label('Native host: ' + str(NATIVE), 'muted'))
+        check = QPushButton('Motor bağlantısını kontrol et')
+        check.clicked.connect(self.refresh)
+        layout.addWidget(check, alignment=Qt.AlignmentFlag.AlignLeft)
+        area.addWidget(frame)
+        area.addStretch()
+
+    def invalidate_analysis(self):
+        self.format_url = None
+        self.download_btn.setEnabled(False)
+
+    def pick_folder(self):
+        selection = QFileDialog.getExistingDirectory(self, 'İndirme klasörü', self.folder.text())
+        if selection:
+            self.folder.setText(selection)
+            self.settings['output_dir'] = selection
+            settings_save(self.settings)
+
+    def inspect(self):
+        address = self.url.text().strip()
+        if not address.startswith('https://') or self.running:
+            return
+        self.running = True
+        self.inspect_btn.setEnabled(False)
+        self.download_btn.setEnabled(False)
+        self.source_title.setText('Biçimler aranıyor...')
+        def complete(data):
+            self.running = False
+            self.inspect_btn.setEnabled(True)
+            self.quality.clear()
+            self.formats = data.get('formats') or []
+            for fmt in self.formats:
+                height = fmt.get('height')
+                if isinstance(height, int):
+                    self.quality.addItem(str(height) + 'p' + (' · MP4' if fmt.get('directMp4') else ''), height)
+            if not self.formats:
+                self.quality.addItem('Kalite bulunamadı', None)
+            self.source_title.setText(data.get('title') or 'Medya bilgisi alındı')
+            self.format_url = address if self.formats else None
+            self.download_btn.setEnabled(bool(self.formats))
+        def fail(error):
+            self.running = False
+            self.inspect_btn.setEnabled(True)
+            self.source_title.setText('Analiz yapılamadı')
+            self.failure(error)
+        self.work(lambda: api('/api/formats', {'url': address}, timeout=65), complete, fail)
+
+    def use_media(self):
+        selected = self.media_list.currentItem()
+        if selected is None:
+            return
+        media = selected.data(Qt.ItemDataRole.UserRole) or {}
+        if not media.get('downloadable', True):
+            self.failure('Bu içerik indirmeye uygun görünmüyor.')
+            return
+        self.url.setText(media.get('pageUrl') or media.get('url') or '')
+        self.show_page(0)
+        self.inspect()
+
+    def download(self):
+        if self.running or not self.format_url or self.url.text().strip() != self.format_url:
+            return
+        quality = self.quality.currentData()
+        if not isinstance(quality, int):
+            self.failure('Önce bir kalite seçin.')
+            return
+        folder = self.folder.text().strip()
+        if not Path(folder).is_dir():
+            self.failure('Geçerli kayıt klasörü seçin.')
+            return
+        output = self.format.currentText()
+        self.download_btn.setEnabled(False)
+        # A task is created only from this explicit click handler.
+        payload = {
+            'user_confirmed': True, 'url': self.format_url, 'page_url': self.format_url,
+            'media_type': 'audio' if output in ('mp3', 'm4a') else 'video',
+            'output_format': output, 'output_dir': folder,
+            'max_height': quality if output not in ('mp3', 'm4a') else None,
+        }
+        def complete(_):
+            self.download_btn.setEnabled(True)
+            self.show_page(2)
+            self.refresh()
+        self.work(lambda: api('/api/task', payload), complete,
+                  lambda error: (self.download_btn.setEnabled(True), self.failure(error)))
+
+    def cancel(self):
+        selected = self.active_list.currentItem()
+        if selected:
+            task_id = selected.data(Qt.ItemDataRole.UserRole)
+            if task_id:
+                self.work(lambda: api('/api/task/' + task_id + '/cancel', {}), lambda _: self.refresh())
+
+    def pair(self, name, extension_id):
+        def complete(_):
+            self.settings[name.lower() + '_id'] = extension_id
+            settings_save(self.settings)
+            QMessageBox.information(self, 'Kapcatch', name + ' bağlantısı kaydedildi; eklentiyi yenileyin.')
+        self.work(lambda: browser_pair(name, extension_id), complete)
+
+    def refresh(self):
+        self.work(lambda: api('/api/health'),
+                  lambda data: self.status.setText('● Motor bağlı · ' + str(data.get('version', ''))),
+                  lambda _: self.status.setText('● Motor bağlantısı yok'))
+        def media_done(data):
+            previous = self.media_list.currentItem()
+            previous_id = (previous.data(Qt.ItemDataRole.UserRole) or {}).get('id') if previous else None
+            self.media_list.clear()
+            for item in data.get('items', []):
+                title = item.get('title') or 'Medya'
+                entry = QListWidgetItem(f"{title[:110]}  · {item.get('type','')} · {item.get('platform','')}")
+                entry.setData(Qt.ItemDataRole.UserRole, item)
+                self.media_list.addItem(entry)
+                if previous_id == item.get('id'):
+                    self.media_list.setCurrentItem(entry)
+        self.work(lambda: api('/api/media'), media_done, lambda _: None)
+
+        def tasks_done(tasks):
+            if not isinstance(tasks, list):
+                return
+            self.active_list.clear()
+            self.history_list.clear()
+            active = completed = failed = 0
+            first_progress = 0
+            for task in tasks:
+                state = task.get('status')
+                percent = task.get('progress')
+                text_value = (f"{task.get('media_type','Medya')} · {state} · "
+                              f"{round(percent) if isinstance(percent,(int,float)) else 0}% · "
+                              f"{str(task.get('url',''))[:75]}")
+                entry = QListWidgetItem(text_value)
+                entry.setData(Qt.ItemDataRole.UserRole, task.get('id'))
+                if state in ('completed', 'cancelled', 'failed'):
+                    self.history_list.addItem(entry)
+                    completed += state == 'completed'
+                    failed += state == 'failed'
+                else:
+                    self.active_list.addItem(entry)
+                    active += 1
+                    if isinstance(percent, (int, float)):
+                        first_progress = int(percent)
+            self.progress.setValue(first_progress)
+            self.counter.setText(f'Aktif: {active}   ·   Tamamlanan: {completed}   ·   Başarısız: {failed}')
+        self.work(lambda: api('/api/tasks'), tasks_done, lambda _: None)
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName('Kapcatch')
+    window = Kapcatch()
+    window.show()
+    return app.exec()
+
+
+if __name__ == '__main__':
+    sys.exit(main())
