@@ -214,8 +214,9 @@ def create_app(task_manager: TaskManager) -> FastAPI:
             return TaskResponse(
                 id=task.id,
                 url=task.url,
+                title=task.title,
                 media_type=task.media_type,
-            output_dir=task.output_dir,
+                output_dir=task.output_dir,
             format_spec=task.format_spec,
             output_format=task.output_format,
             max_height=task.max_height,
