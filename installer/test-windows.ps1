@@ -54,7 +54,8 @@ try {
     if (!$ready) { throw "Engine health endpoint did not become ready. Read $engineErr" }
     Write-Host "Motor ready at http://127.0.0.1:$Port" -ForegroundColor Green
     Write-Host 'Opening Kapcatch PySide6 in source mode. Close the window to stop the test engine.' -ForegroundColor Cyan
-    & $python (Join-Path $root 'desktop\kapcatch_qt.py')
+    # Print Python thread stacks on native failures (including access violations).
+    & $python -X faulthandler (Join-Path $root 'desktop\kapcatch_qt.py')
     if ($LASTEXITCODE -ne 0) { throw "Desktop exited with code $LASTEXITCODE" }
 } finally {
     if ($engineProcess -and !$engineProcess.HasExited) {
