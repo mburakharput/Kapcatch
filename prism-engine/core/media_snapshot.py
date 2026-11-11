@@ -15,6 +15,24 @@ MAX_URL = 2048
 TTL_SECONDS = 180
 ALLOWED_TYPES = frozenset(("video", "audio", "image"))
 ALLOWED_SCHEMES = frozenset(("https", "http"))
+THUMB_HOSTS = ("pbs.twimg.com", "i.ytimg.com", "img.youtube.com",
+               "cdninstagram.com", "fbcdn.net", "pinimg.com", "redd.it")
+
+
+def _thumbnail(value: object) -> str:
+    if not isinstance(value, str) or len(value) > MAX_URL:
+        return ""
+    try:
+        parsed = urlsplit(value)
+        host = parsed.hostname or ""
+        if (parsed.scheme != "https" or parsed.username or parsed.password
+                or parsed.port is not None):
+            return ""
+        if any(host == d or host.endswith("." + d) for d in THUMB_HOSTS):
+            return value
+    except ValueError:
+        pass
+    return ""
 
 
 def _web_url(value: object) -> str:
@@ -65,6 +83,7 @@ class MediaSnapshots:
                 "title": _short(item.get("label")) or _short(item.get("filename"))
                          or _short(snapshot.get("pageTitle")) or "Medya",
                 "platform": urlsplit(source).hostname or "",
+                "thumbnailUrl": _thumbnail(item.get("thumbnailUrl")),
                 "downloadable": item.get("downloadable") is not False,
             })
         now = self._clock()
