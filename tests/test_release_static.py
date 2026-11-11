@@ -4,7 +4,7 @@ ROOT=Path(__file__).resolve().parents[1]
 def test_manifest_brand_and_version():
     manifest=(ROOT/'prism-extension/src/manifest.ts').read_text(encoding='utf-8')
     assert "Kapcatch" in manifest
-    assert "version: '0.3.0'" in manifest
+    assert "version: '0.4.0'" in manifest
     assert (ROOT/'prism-extension/public/icons/icon128.png').is_file()
 
 def test_native_protocol_kept_for_existing_windows_installations():
