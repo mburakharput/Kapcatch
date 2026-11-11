@@ -27,6 +27,7 @@ const storage = new StorageService();
 const downloadManager = new DownloadManager(storage);
 let previewTimer: ReturnType<typeof setInterval> | undefined;
 let previewUpdating=false;
+const snapshotTimes = new Map<number, number>();
 
 async function updateToolbar(reconcile=false) {
   if (previewUpdating) return;
@@ -102,10 +103,36 @@ async function handleMessage(
     // Only our extension pages may perform privileged actions.
     const ui = sender.id === chrome.runtime.id && !sender.tab &&
       !!sender.url?.startsWith(chrome.runtime.getURL(''));
-    if (!ui && message.type !== 'SCAN_PAGE') throw new Error('Yetkisiz istek');
+    const passiveSnapshot = message.type === 'PAGE_MEDIA_FOUND'
+      && sender.id === chrome.runtime.id && !!sender.tab?.id && !!sender.tab.url;
+    if (!ui && message.type !== 'SCAN_PAGE' && !passiveSnapshot)
+      throw new Error('Yetkisiz istek');
     console.log(`[SW] Message: ${message.type}`);
 
     switch (message.type) {
+      case 'PAGE_MEDIA_FOUND': {
+        if (!passiveSnapshot || !sender.tab?.id || !sender.tab.url)
+          throw new Error('Yalnızca sayfa algılayıcısı medya bildirebilir');
+        const snapshot = message.payload as {pageUrl?:string;pageTitle?:string;items?:unknown[]};
+        if (!snapshot || !Array.isArray(snapshot.items) || snapshot.items.length > 80
+            || typeof snapshot.pageUrl !== 'string'
+            || snapshot.pageUrl !== sender.tab.url)
+          throw new Error('Geçersiz sayfa medya paketi');
+        const now = Date.now();
+        if (now - (snapshotTimes.get(sender.tab.id) || 0) >= 1800) {
+          snapshotTimes.set(sender.tab.id, now);
+          try {
+            await nativeMessenger.publishMedia({
+              pageUrl:snapshot.pageUrl,
+              pageTitle:String(snapshot.pageTitle || '').slice(0,240),
+              items:snapshot.items,
+            });
+          } catch { /* No motor? Keep the extension usable offline. */ }
+        }
+        sendResponse({ok:true});
+        break;
+      }
+
       case 'SCAN_PAGE': {
         const tabId = (message.payload as ScanPagePayload)?.tabId ?? sender.tab?.id;
         if (!tabId) {
