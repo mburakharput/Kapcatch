@@ -1,6 +1,6 @@
 ﻿; Kapcatch all-in-one Windows installer; compile after build-windows.ps1 using Inno Setup 6.
 #define MyAppName "Kapcatch"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.4.0 RC1"
 #if !FileExists("..\build-windows\motor\prism-native-host.exe")
   #error "prism-native-host.exe missing. Run build-windows.ps1 first."
 #endif
@@ -28,7 +28,7 @@ DefaultDirName={localappdata}\Programs\KLIPIVO
 DefaultGroupName=Kapcatch
 PrivilegesRequired=lowest
 OutputDir=..\release
-OutputBaseFilename=Kapcatch-Setup-0.3.0
+OutputBaseFilename=Kapcatch-Setup-0.4.0-RC1
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
