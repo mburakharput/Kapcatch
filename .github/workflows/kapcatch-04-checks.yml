@@ -29,6 +29,11 @@ jobs:
       - name: Motor regression tests
         shell: pwsh
         run: |
+          choco install ffmpeg -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "FFmpeg installation failed" }
+          $env:PATH = "C:\ProgramData\chocolatey\bin;" + $env:PATH
+          ffmpeg -version
+          if ($LASTEXITCODE -ne 0) { throw "FFmpeg binary was not found" }
           python -m pip install -r prism-engine/requirements.txt
           if ($LASTEXITCODE -ne 0) { throw "Engine dependency installation failed" }
           Push-Location prism-engine
