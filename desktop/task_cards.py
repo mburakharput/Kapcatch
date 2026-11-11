@@ -19,11 +19,15 @@ def task_display(task: dict) -> dict:
         "cancelled": "İptal edildi",
     }
     address = str(task.get("url") or "")
-    source = urlsplit(address)
+    try:
+        source = urlsplit(address)
+        hostname = source.hostname or ""
+        path_name = source.path.rstrip("/").rsplit("/", 1)[-1]
+    except ValueError:
+        hostname, path_name = "", ""
     display_name = str(task.get("title") or "").strip()
     if not display_name:
-        display_name = (source.path.rstrip("/").rsplit("/", 1)[-1]
-                        or source.hostname or "Medya")[:96]
+        display_name = (path_name or hostname or "Medya")[:96]
     received = task.get("bytes_received")
     total = task.get("total_bytes")
     metric = ""
@@ -40,7 +44,7 @@ def task_display(task: dict) -> dict:
     return {
         "title": display_name,
         "status": titles.get(state, state[:60]),
-        "detail": "  ·  ".join(v for v in (source.hostname or "", metric, speed, eta) if v),
+        "detail": "  ·  ".join(v for v in (hostname, metric, speed, eta) if v),
         "percent": progress,
     }
 
