@@ -8,6 +8,7 @@ MediaEngine — Media indirme orkestrayonu
 - Cache management
 """
 
+import asyncio
 import logging
 import uuid
 from pathlib import Path
@@ -18,6 +19,7 @@ import config
 from core.process_manager import ProcessManager
 from core.video_processor import VideoProcessor
 from core.x_post import canonical_x_post
+from core.image_download import download_image, is_media_image_url
 from core.platforms import platform_for_url
 
 logger = logging.getLogger(__name__)
@@ -76,7 +78,7 @@ class MediaEngine:
             # Use a real supported platform page URL rather than ephemeral CDN/blob URL.
             # Never use page URL for generic downloads or unrelated domains.
             platform = self.detect_platform(page_url) if page_url else 'generic'
-            if page_url and platform != 'generic':
+            if page_url and platform != 'generic' and not (media_type == 'image' and is_media_image_url(url)):
                 parsed = urlparse(page_url)
                 if parsed.scheme in ('http', 'https') and parsed.hostname and (
                     platform != 'twitter' or canonical_x_post(page_url)
@@ -121,6 +123,13 @@ class MediaEngine:
                 raise ValueError('Geçersiz çözünürlük')
             if audio_bitrate is not None and audio_bitrate not in (128,192,256,320):
                 raise ValueError('Geçersiz ses bit hızı')
+            # Selected CDN image: save exactly one verified file. HTML/redirects and
+            # private hosts are rejected; output is atomic, never overwritten.
+            if media_type == 'image' and is_media_image_url(url):
+                image_file = await asyncio.to_thread(download_image, url, output_path)
+                return {'success': True, 'output_file': image_file, 'file_count': 1,
+                        'platform': platform, 'error': None}
+
             # A single verified yt-dlp pipeline for formats and audio conversion
             # across supported platforms. Preserve gallery-dl for image carousels.
             if media_type != 'image' and media_type != 'carousel':
