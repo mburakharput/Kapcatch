@@ -818,6 +818,7 @@ class Kapcatch(QMainWindow):
         # A task is created only from this explicit click handler.
         payload = {
             'user_confirmed': True,
+            'title': (image.get('title') if image else self.source_title.text())[:240],
             'url': image.get('url') if image else self.format_url,
             'page_url': image.get('pageUrl') if image else self.format_url,
             'media_type': 'image' if image else ('audio' if output in ('mp3', 'm4a') else 'video'),
@@ -870,6 +871,7 @@ class Kapcatch(QMainWindow):
             return
         # A retry is a NEW explicitly approved task, not a resume of a failed task.
         payload = dict(user_confirmed=True, url=task.get('url'),
+                       title=task.get('title'),
                        page_url=task.get('page_url'),
                        media_type=task.get('media_type', 'video'),
                        output_dir=folder, format_spec=task.get('format_spec'),
