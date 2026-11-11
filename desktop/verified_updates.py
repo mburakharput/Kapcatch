@@ -35,7 +35,7 @@ def parse_version(value: str) -> tuple[int, int, int, int]:
         raise UpdateError("Geçersiz uygulama sürümü")
     major, minor, patch, rc = match.groups()
     # Stable version is newer than every release candidate of the same number.
-    return int(major), int(minor), int(patch), 0 if rc is None else -int(rc)
+    return int(major), int(minor), int(patch), 0 if rc is None else -1000000 + int(rc)
 
 
 def safe_release_url(url: str) -> bool:
