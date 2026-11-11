@@ -674,7 +674,7 @@ class Kapcatch(QMainWindow):
         def failed(error):
             self.update_check_btn.setEnabled(True)
             self.update_status.setText('Güncelleme denetlenemedi: ' + error)
-        self.work(lambda: check_update('0.4.0'), done, failed)
+        self.work(lambda: check_update('0.4.0-rc1'), done, failed)
 
     def prepare_release(self):
         update = self.available_update
