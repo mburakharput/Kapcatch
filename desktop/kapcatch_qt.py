@@ -791,6 +791,15 @@ def main():
     app.setApplicationName('Kapcatch')
     window = Kapcatch()
     window.show()
+    selected = [name for name, flag in (('Chrome', '--setup-chrome'),
+                                        ('Edge', '--setup-edge')) if flag in sys.argv]
+    if selected:
+        window.show_page(4)
+        # The installer may open extension pages, but Chrome/Edge must ask
+        # the user before enabling an unpacked extension.
+        for index, browser in enumerate(selected):
+            QTimer.singleShot(800 + index * 600,
+                              lambda name=browser: window.open_browser(name))
     return app.exec()
 
 
