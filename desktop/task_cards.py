@@ -1,0 +1,76 @@
+"""Compact task cards for active transfers and completed/failed history."""
+from __future__ import annotations
+
+from urllib.parse import urlsplit
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
+
+
+def task_display(task: dict) -> dict:
+    state = str(task.get("status") or "unknown")
+    titles = {
+        "awaiting_confirmation": "Devam onayı bekliyor",
+        "pending": "Kuyrukta",
+        "downloading": "İndiriliyor",
+        "processing": "İşleniyor",
+        "completed": "Tamamlandı",
+        "failed": "Başarısız",
+        "cancelled": "İptal edildi",
+    }
+    address = str(task.get("url") or "")
+    source = urlsplit(address)
+    display_name = str(task.get("title") or "").strip()
+    if not display_name:
+        display_name = (source.path.rstrip("/").rsplit("/", 1)[-1]
+                        or source.hostname or "Medya")[:96]
+    received = task.get("bytes_received")
+    total = task.get("total_bytes")
+    metric = ""
+    if isinstance(received, (int, float)) and not isinstance(received, bool) and received >= 0:
+        metric = f"{received / 1048576:.1f} MiB"
+        if isinstance(total, (int, float)) and not isinstance(total, bool) and total > 0:
+            metric += f" / {total / 1048576:.1f} MiB"
+    speed = str(task.get("speed") or "")
+    eta = str(task.get("eta") or "")
+    progress = task.get("progress")
+    if not isinstance(progress, (int, float)) or isinstance(progress, bool):
+        progress = 0
+    progress = max(0, min(100, int(progress)))
+    return {
+        "title": display_name,
+        "status": titles.get(state, state[:60]),
+        "detail": "  ·  ".join(v for v in (source.hostname or "", metric, speed, eta) if v),
+        "percent": progress,
+    }
+
+
+class TaskCard(QWidget):
+    def __init__(self, task: dict, show_progress=True):
+        super().__init__()
+        self.setObjectName("taskCard")
+        self.setMinimumHeight(90 if show_progress else 70)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        info = task_display(task)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 9, 12, 9)
+        layout.setSpacing(6)
+        row = QHBoxLayout()
+        title = QLabel(info["title"])
+        title.setObjectName("taskTitle")
+        title.setTextFormat(Qt.TextFormat.PlainText)
+        row.addWidget(title, 1)
+        state = QLabel(info["status"] + (f"  ·  {info['percent']}%" if show_progress else ""))
+        state.setObjectName("taskState")
+        row.addWidget(state)
+        layout.addLayout(row)
+        detail = QLabel(info["detail"])
+        detail.setObjectName("taskMeta")
+        detail.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(detail)
+        if show_progress:
+            bar = QProgressBar()
+            bar.setRange(0, 100)
+            bar.setTextVisible(False)
+            bar.setValue(info["percent"])
+            layout.addWidget(bar)
