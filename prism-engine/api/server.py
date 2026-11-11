@@ -48,6 +48,12 @@ class TaskResponse(BaseModel):
     user_confirmed: bool = False
     url: str
     media_type: str
+    output_dir: Optional[str] = None
+    format_spec: Optional[str] = None
+    output_format: Optional[str] = None
+    max_height: Optional[int] = None
+    audio_bitrate: Optional[int] = None
+    page_url: Optional[str] = None
     status: str
     phase: str
     progress: float  # 0-100
@@ -206,6 +212,12 @@ def create_app(task_manager: TaskManager) -> FastAPI:
                 id=task.id,
                 url=task.url,
                 media_type=task.media_type,
+            output_dir=task.output_dir,
+            format_spec=task.format_spec,
+            output_format=task.output_format,
+            max_height=task.max_height,
+            audio_bitrate=task.audio_bitrate,
+            page_url=task.page_url,
                 status=task.status.value,
                 phase=task.phase,
                 progress=task.progress,
@@ -246,6 +258,12 @@ def create_app(task_manager: TaskManager) -> FastAPI:
             id=task.id,
             url=task.url,
             media_type=task.media_type,
+            output_dir=task.output_dir,
+            format_spec=task.format_spec,
+            output_format=task.output_format,
+            max_height=task.max_height,
+            audio_bitrate=task.audio_bitrate,
+            page_url=task.page_url,
             status=task.status.value,
             phase=task.phase,
             progress=task.progress,
@@ -321,6 +339,12 @@ def create_app(task_manager: TaskManager) -> FastAPI:
                 id=task_dict['id'],
                 url=task_dict['url'],
                 media_type=task_dict['media_type'],
+                output_dir=task_dict.get('output_dir'),
+                format_spec=task_dict.get('format_spec'),
+                output_format=task_dict.get('output_format'),
+                max_height=task_dict.get('max_height'),
+                audio_bitrate=task_dict.get('audio_bitrate'),
+                page_url=task_dict.get('page_url'),
                 status=task_dict['status'],
                 phase=task_dict['phase'],
                 progress=task_dict['progress'],
