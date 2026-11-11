@@ -1,5 +1,39 @@
 # Kapcatch
 
+## Windows'ta test (GitHub Actions olmadan)
+
+Güncel kaynak dalını aç:
+
+```powershell
+git fetch origin
+git switch feature/kapcatch-04-integrated-media
+git pull --ff-only
+```
+
+**Derleme yapmadan masaüstünü test et** (proje ana klasöründen):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\test-windows.ps1
+```
+
+Betik bağımlılıkları kurar, Python/Qt/TypeScript ve motor testlerini çalıştırır;
+ardından motoru ayrı 10099 portunda ve `.kapcatch-test-data` klasöründe
+başlatıp modern Windows arayüzünü açar. Gerçek kurulu Chrome/Edge uzantısının
+Native Messaging eşleştirmesi için tam Windows kurulumunu test etmek gerekir.
+Bir hata varsa `.kapcatch-test-data/engine-stderr.log` kaydını incele.
+Aktif indirme sürüyorsa pencere kapatıldığında test motoru arka planda korunur.
+
+**Kaynak testi başarılı olduktan sonra tam kurulum paketi üret**:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1
+```
+
+Bu betik önce yerel testleri doğrular, ardından EXE ve Inno Setup kurulumunu
+oluşturur. Çıktı: `release/Kapcatch-Setup-0.4.0-RC1.exe`.
+Chrome/Edge eklentilerini etkinleştirmek için tarayıcının güvenlik onayları
+kullanıcıya aittir; otomatik atlanmaz.
+
 ## Kapcatch 0.4.0 RC1 — Kaynak doğrulaması (Actions kullanılmaz)
 
 0.4.0 geliştirmeleri `feature/kapcatch-04-integrated-media` dalında birleştirilmiştir.
@@ -21,8 +55,9 @@ kabulü için FFmpeg testleri zorunludur.
 bileşen denetimi ve kullanıcı onayıyla yapılan SHA-256 doğrulamalı resmi sürüm
 yükseltme akışı bulunur. Güncelleme yalnızca herkese açık ve doğrulanabilir
 GitHub Releases yayını varsa sunulur; özel depo veya yayın yoksa hata açıklanır.
-Uygulama kendisini sessizce güncellemez. Bağımsız yt-dlp motor güncellemesi
-ise mevcut PyInstaller paket mimarisinde ayrı bir çalışma gerektirir.
+Uygulama kendisini sessizce güncellemez. Ayrıca yt-dlp motorunun resmî
+GitHub yayınından ayrı SHA-256 doğrulamalı güncellemesi ve paketli sürüme dönüş
+ayarları eklenmiştir. Yeni yt-dlp sürümü motor yeniden başladığında etkinleşir.
 
 Canlı Chrome/Edge kurulumu, gerçek platform indirmeleri ve Windows
 EXE/installer kabulü henüz yapılmadığından RC1 kararlı sürüm değildir.
