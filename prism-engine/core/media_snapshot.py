@@ -97,9 +97,20 @@ class MediaSnapshots:
     def list_items(self) -> dict:
         self._prune(self._clock())
         items = []
+        seen = set()
         for snapshot in sorted(self._pages.values(), key=lambda s: s["updated"], reverse=True):
-            items.extend(snapshot["items"])
-        return {"items": items[:MAX_ITEMS], "pages": len(self._pages)}
+            for item in snapshot["items"]:
+                # A post may be visible in multiple open tabs. Present it once.
+                key = (item["type"], item["id"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                items.append(item)
+                if len(items) >= MAX_ITEMS:
+                    break
+            if len(items) >= MAX_ITEMS:
+                break
+        return {"items": items, "pages": len(self._pages)}
 
     def _prune(self, now: float) -> None:
         for key, value in list(self._pages.items()):
