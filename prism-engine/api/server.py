@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 import config
 from core.task_manager import TaskManager
+from core.media_snapshot import MediaSnapshots
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,8 @@ class HealthResponse(BaseModel):
 def create_app(task_manager: TaskManager) -> FastAPI:
     """FastAPI uygulamasını oluştur"""
     
+    media_snapshots = MediaSnapshots()
+
     app = FastAPI(
         title=config.API_TITLE,
         version=config.API_VERSION,
@@ -143,6 +146,19 @@ def create_app(task_manager: TaskManager) -> FastAPI:
     # Task Management Endpoints
     # ========================================================================
     
+    @app.post('/api/media/snapshot')
+    async def save_media_snapshot(snapshot: dict):
+        """Refresh current visible media; never starts a download."""
+        try:
+            return media_snapshots.update(snapshot)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get('/api/media')
+    async def list_detected_media():
+        """Browser metadata; protected by the existing local API token."""
+        return media_snapshots.list_items()
+
     @app.post('/api/task', response_model=TaskResponse)
     async def start_download(req: DownloadRequest, background_tasks: BackgroundTasks):
         """
