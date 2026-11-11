@@ -58,8 +58,24 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Desktop exited with code $LASTEXITCODE" }
 } finally {
     if ($engineProcess -and !$engineProcess.HasExited) {
-        # Stop only the dedicated process created by this script.
-        Stop-Process -Id $engineProcess.Id -Force -ErrorAction SilentlyContinue
+        $tasksStillRunning = $true
+        try {
+            $secret = (Get-Content -LiteralPath (Join-Path $env:KLIPIVO_HOME 'engine-token') -Raw).Trim()
+            $tasks = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/tasks" `
+                -Headers @{'X-Prism-Token'=$secret} -TimeoutSec 4
+            $tasksStillRunning = @($tasks | Where-Object {
+                $_.status -in @('pending','downloading','processing')
+            }).Count -gt 0
+        } catch {
+            # On uncertainty, do not kill a process that could be downloading.
+            $tasksStillRunning = $true
+        }
+        if ($tasksStillRunning) {
+            Write-Host "Motor $($engineProcess.Id) arka planda korundu. " `
+                "Aktif görevler bittiğinde kontrol ederek kapatabilirsin." -ForegroundColor Yellow
+        } else {
+            Stop-Process -Id $engineProcess.Id -Force -ErrorAction SilentlyContinue
+        }
     }
     $env:KLIPIVO_PORT = $previousPort
     $env:KLIPIVO_HOME = $previousHome
