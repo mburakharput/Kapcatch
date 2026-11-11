@@ -20,6 +20,7 @@ from PySide6.QtGui import QIcon
 from media_cards import MediaCard, fetch_thumbnail, safe_thumbnail_url
 from verified_updates import check_update, stage_installer
 from task_cards import TaskCard
+from installation_doctor import installation_report
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
@@ -638,16 +639,13 @@ class Kapcatch(QMainWindow):
 
     def repair_installation(self):
         def inspect():
-            missing = [str(file) for file in (MOTOR, NATIVE)
-                       if not file.is_file()]
-            if not EXTENSION.is_dir() or not (EXTENSION / 'manifest.json').is_file():
-                missing.append(str(EXTENSION / 'manifest.json'))
-            for name in ('ffmpeg.exe', 'ffprobe.exe', 'deno.exe'):
-                if not (ROOT / name).is_file():
-                    missing.append(str(ROOT / name))
-            if missing:
-                raise RuntimeError('Kurulumda eksik bileşenler var:\\n' + '\\n'.join(missing)
-                                   + '\\nKurulum paketinin onarılması gerekiyor.')
+            diagnosis = installation_report(ROOT, require_manifest=getattr(sys, 'frozen', False))
+            if not diagnosis['ok']:
+                raise RuntimeError(
+                    'Kurulum bütünlüğü kontrolü başarısız:\\n'
+                    + '\\n'.join(diagnosis['issues'])
+                    + '\\nDoğrulanmış kurulum dosyasıyla onarım yapılmalı.'
+                )
             paired = []
             for browser in ('Chrome', 'Edge'):
                 extension_id = str(self.settings.get(browser.lower() + '_id') or '')
