@@ -23,7 +23,7 @@ from task_cards import TaskCard
 from installation_doctor import installation_report
 from engine_updates import check_yt_dlp_release, install_yt_dlp_sidecar, remove_yt_dlp_sidecar
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
+    QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
     QPushButton, QStackedWidget, QVBoxLayout, QWidget, QProgressBar,
 )
@@ -46,6 +46,7 @@ QFrame#sidebar { background:#131d30; border-right:1px solid #2b3950; }
 QFrame#card { background:#17243a; border:1px solid #30415d; border-radius:14px; }
 QLabel#brand { font-size:19pt; font-weight:700; color:#fff; }
 QLabel#brandSubtitle { font-size:8pt; color:#aabbd3; }
+QFrame#brandMark { background:#f5f7ff; border:1px solid #9cb0db; border-radius:13px; }
 QLabel#title { font-size:21pt; font-weight:700; color:#fff; }
 QLabel#section { font-size:13pt; font-weight:600; color:#fff; }
 QLabel#muted { color:#aabbd3; }
@@ -81,6 +82,7 @@ QFrame#sidebar { background:#e8eef7; border-right:1px solid #cbd6e5; }
 QFrame#card { background:#ffffff; border:1px solid #d6e0ed; border-radius:14px; }
 QLabel#brand { font-size:19pt; font-weight:700; color:#172339; }
 QLabel#brandSubtitle { font-size:8pt; color:#52617a; }
+QFrame#brandMark { background:#ffffff; border:1px solid #cbd6e5; border-radius:13px; }
 QLabel#title { font-size:21pt; font-weight:700; color:#172339; }
 QLabel#section { font-size:13pt; font-weight:600; color:#172339; }
 QLabel#muted { color:#52617a; }
@@ -417,10 +419,16 @@ class Kapcatch(QMainWindow):
         brand_row = QHBoxLayout(brand_widget)
         brand_row.setContentsMargins(0, 0, 0, 0)
         brand_row.setSpacing(10)
+        brand_mark = QFrame()
+        brand_mark.setObjectName('brandMark')
+        brand_mark.setFixedSize(54, 54)
+        brand_mark_layout = QVBoxLayout(brand_mark)
+        brand_mark_layout.setContentsMargins(7, 7, 7, 7)
         brand_icon = QLabel()
         brand_icon.setObjectName('brandIcon')
         brand_icon.setFixedSize(40, 40)
         brand_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_mark_layout.addWidget(brand_icon)
         image_root = Path(getattr(sys, '_MEIPASS', ROOT))
         branding_dir = image_root / 'branding'
         logo = QPixmap(str(branding_dir / 'kapcatch.png'))
@@ -438,7 +446,7 @@ class Kapcatch(QMainWindow):
         brand_text.setSpacing(0)
         brand_text.addWidget(label('Kapcatch', 'brand'))
         brand_text.addWidget(label('MEDYA İNDİRME MERKEZİ', 'brandSubtitle'))
-        brand_row.addWidget(brand_icon, 0, Qt.AlignmentFlag.AlignVCenter)
+        brand_row.addWidget(brand_mark, 0, Qt.AlignmentFlag.AlignVCenter)
         brand_row.addLayout(brand_text, 1)
         nav.addWidget(brand_widget)
         nav.addSpacing(30)
@@ -714,22 +722,33 @@ class Kapcatch(QMainWindow):
                 'Kaynak testi: Hazırlanan eklenti klasörü gösterilir; yerel Native Host EXE '
                 'henüz oluşturulmamışsa eşleştirme kullanılamaz. Canlı tarayıcı eşitlemesini '
                 'Windows kurulum paketinden sonra test edin.', 'muted'))
-        for name in ('Chrome', 'Edge'):
-            row = QHBoxLayout()
+        browser_grid = QGridLayout()
+        browser_grid.setHorizontalSpacing(12)
+        browser_grid.setVerticalSpacing(10)
+        browser_grid.setColumnMinimumWidth(0, 56)
+        browser_grid.setColumnStretch(1, 1)
+        browser_grid.setColumnMinimumWidth(2, 118)
+        browser_grid.setColumnMinimumWidth(3, 118)
+        self.browser_entries = {}
+        for row_number, name in enumerate(('Chrome', 'Edge')):
+            browser_label = label(name)
             entry = QLineEdit(self.settings.get(name.lower() + '_id', ''))
             entry.setPlaceholderText(name + ' eklenti kimliği (32 karakter)')
+            self.browser_entries[name] = entry
             button = QPushButton(name + ' bağla')
+            button.setFixedWidth(118)
             button.clicked.connect(lambda _, n=name, e=entry: self.pair(n, e.text().strip()))
             if SOURCE_MODE and not NATIVE.is_file():
                 button.setEnabled(False)
                 button.setToolTip('Önce Windows kurulumuyla Native Messaging bileşenini hazırlayın')
             open_button = QPushButton('Eklentileri aç')
+            open_button.setFixedWidth(118)
             open_button.clicked.connect(lambda _, n=name: self.open_browser(n))
-            row.addWidget(label(name))
-            row.addWidget(entry, 1)
-            row.addWidget(open_button)
-            row.addWidget(button)
-            layout.addLayout(row)
+            browser_grid.addWidget(browser_label, row_number, 0)
+            browser_grid.addWidget(entry, row_number, 1)
+            browser_grid.addWidget(open_button, row_number, 2)
+            browser_grid.addWidget(button, row_number, 3)
+        layout.addLayout(browser_grid)
         layout.addWidget(label('Eklenti: ' + str(EXTENSION), 'muted'))
         copy_button = QPushButton('Eklenti klasör yolunu kopyala')
         copy_button.clicked.connect(lambda: QApplication.clipboard().setText(str(EXTENSION)))
