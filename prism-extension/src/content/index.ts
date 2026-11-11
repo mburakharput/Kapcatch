@@ -32,6 +32,10 @@ function publishMedia() {
   });
   if(signature===lastSnapshot)return;
   lastSnapshot=signature;
+  // Publish passive page metadata even if popup is closed. Do not download.
+  void chrome.runtime.sendMessage({type:'PAGE_MEDIA_FOUND',payload:{
+    pageUrl:snapshot.pageUrl,pageTitle:snapshot.pageTitle,items:snapshot.items.slice(0,80),
+  }}).catch(()=>{ /* Browser background may be restarting. */ });
   for(const port of mediaPorts) {
     try {port.postMessage(snapshot);}
     catch {mediaPorts.delete(port);}
