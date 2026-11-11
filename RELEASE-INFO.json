@@ -2,14 +2,15 @@
   "product": "Kapcatch",
   "version": "0.4.0-rc1",
   "date": "2026-11-12",
-  "status": "source-candidate-not-built",
+  "status": "windows-local-acceptance-pending",
   "platform": "Windows x64",
   "components": {
     "desktop": "0.4.0",
     "extension": "0.4.0",
     "engine": "0.4.0",
     "nativeHost": "0.4.0",
-    "nativeProtocol": 5
+    "nativeProtocol": 5,
+    "ytDlpSidecar": "verified-update-with-bundled-fallback"
   },
   "installer": {
     "expectedFilename": "Kapcatch-Setup-0.4.0-RC1.exe",
@@ -19,16 +20,18 @@
   },
   "checks": {
     "sourceCi": "pending-final-regression",
-    "browserLiveAcceptance": "not-run",
-    "installerWindowsAcceptance": "not-run",
-    "latestSourceRegression": "not-executed-locally",
-    "repositoryStructuralChecks": "15 passed",
-    "githubActions": "auto-triggers-disabled"
+    "browserLiveAcceptance": "pending",
+    "installerWindowsAcceptance": "pending",
+    "latestSourceRegression": "not-yet-executed-on-user-windows",
+    "repositoryStructuralChecks": "22 of 22 passed",
+    "githubActions": "disabled-by-request",
+    "windowsSourceSmoke": "pending-user-local-test"
   },
   "constraints": [
     "Only user-confirmed downloads",
     "No browser policy bypass",
     "Protected/local media snapshot API",
     "Do not publish release before Windows acceptance"
-  ]
+  ],
+  "testCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\installer\\test-windows.ps1"
 }
