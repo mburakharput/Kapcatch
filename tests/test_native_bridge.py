@@ -38,6 +38,15 @@ class NativeHostTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 native_host.dispatch({'type':'resume','taskId':'task_123'})
             call.assert_not_called()
+    def test_passive_media_snapshot_does_not_start_download(self):
+        snapshot = {"pageUrl": "https://x.com/home", "items": []}
+        with patch.object(native_host, "request", return_value={"ok": True}) as request:
+            native_host.dispatch({"type": "media_snapshot", "snapshot": snapshot})
+            request.assert_called_once_with("POST", "/api/media/snapshot", snapshot)
+        info = native_host.dispatch({"type": "bridge_info"})
+        self.assertTrue(info["supports_media_snapshots"])
+        self.assertEqual(info["bridge_protocol_version"], 5)
+
     def test_dispatch_rejects_unknown(self):
         with self.assertRaises(ValueError):
             native_host.dispatch({'type':'arbitrary'})
