@@ -117,6 +117,7 @@ def dispatch(msg):
             'user_confirmed': True,
             'output_dir': media.get('output_dir'),
             'url': url,
+            'title': str(media.get('title') or '')[:240],
             'media_type': mtype,
             'format_spec': media.get('format_spec'),
             'output_format': media.get('output_format', 'mp4'),
