@@ -422,7 +422,11 @@ class Kapcatch(QMainWindow):
         brand_icon.setFixedSize(40, 40)
         brand_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         image_root = Path(getattr(sys, '_MEIPASS', ROOT))
-        logo = QPixmap(str(image_root / 'branding' / 'kapcatch.png'))
+        branding_dir = image_root / 'branding'
+        logo = QPixmap(str(branding_dir / 'kapcatch.png'))
+        if logo.isNull():
+            # Keep the original app icon visible if only its ICO is available.
+            logo = QIcon(str(branding_dir / 'kapcatch.ico')).pixmap(40, 40)
         if not logo.isNull():
             brand_icon.setPixmap(logo.scaled(
                 40, 40, Qt.AspectRatioMode.KeepAspectRatio,
