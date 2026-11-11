@@ -79,7 +79,7 @@ if(!$compiler) {
 if($compiler) {
   & $compiler (Join-Path $root 'installer\Kapcatch-Windows.iss')
   if ($LASTEXITCODE -ne 0) {throw 'Inno Setup package build failed'}
-  Write-Host "Windows installer: $root\release\Kapcatch-Setup-0.3.0.exe" -ForegroundColor Green
+  Write-Host "Windows installer: $root\release\Kapcatch-Setup-0.4.0-RC1.exe" -ForegroundColor Green
 } else {
   throw 'Inno Setup 6 not found. The release installer was not created.'
 }
