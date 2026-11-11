@@ -3,6 +3,13 @@
 Bu sürüm GitHub'daki geliştirme dalında hazırlanmıştır. Windows kurulum EXE'si henüz derlenmemiş ve gerçek tarayıcı kabul testleri tamamlanmamıştır.
 
 - PySide6 tabanlı yeni Windows arayüzü ve açık/koyu tema
+- Paketli motor korunarak, resmi yt-dlp.exe için SHA-256 doğrulamalı bağımsız güncelleme ve güvenli geri dönüş
+- Tarayıcıdan gerçek gönderi başlığının Native Messaging ve görev geçmişine taşınması
+- Actions kullanmadan `installer/test-windows.ps1` ile ayrı port/profilde kaynak modunda Windows testi
+- Yerel kaynak testlerini geçmeden Windows kurulumunu başlatmayan paketleme denetimi
+- Aktif indirmeler sürüyorsa kaynak testi kapanışında motorun korunması
+- Bütünlüğü doğrulanmayan harici yt-dlp dosyası yerine paketli motorun kullanılması
+
 - İndirme kuyruğu ve geçmişte başlıklı, hız/byte/ilerleme ayrıntılı görev kartları; başlıklar yeniden açılışta korunur
 - Ayarlarda resmî yayımın SHA-256 ve boyutuyla doğrulanan, iki ayrı kullanıcı onayı isteyen yükseltme
 - Kurulum bileşenlerinin yerel SHA-256 tutarlılık denetimi ve tarayıcı eşleştirmesini onarma
