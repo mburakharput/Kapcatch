@@ -295,8 +295,16 @@ class Kapcatch(QMainWindow):
     def start_motor(self):
         if self.motor_starting:
             return
+        # Source-mode testing can use an already running Python motor; do not
+        # require a packaged EXE when the token-protected endpoint is healthy.
+        try:
+            api('/api/health', timeout=2)
+            self.status.setText('● Motor bağlantısı denetlendi')
+            return
+        except Exception:
+            pass
         if not MOTOR.is_file():
-            self.status.setText('● Motor dosyası eksik')
+            self.status.setText('● Motor çalışmıyor · kaynaktan testte motoru başlatın')
             return
         self.motor_starting = True
         def launch():
