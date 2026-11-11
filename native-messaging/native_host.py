@@ -84,6 +84,11 @@ def dispatch(msg):
         return health
     if kind == 'bridge_info':
         return {'bridge_protocol_version': BRIDGE_PROTOCOL_VERSION, 'supports_formats': True}
+    if kind == 'media_snapshot':
+        snapshot = msg.get('snapshot')
+        if not isinstance(snapshot, dict):
+            raise ValueError('Geçersiz medya verisi')
+        return request('POST', '/api/media/snapshot', snapshot)
     if kind == 'formats':
         page_url = msg.get('pageUrl', '')
         if not isinstance(page_url, str) or not page_url.startswith('https://'):
