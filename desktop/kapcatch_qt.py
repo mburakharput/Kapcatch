@@ -440,9 +440,15 @@ class Kapcatch(QMainWindow):
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         layout.addWidget(self.progress)
+        controls = QHBoxLayout()
+        continue_button = QPushButton('Onay bekleyen göreve devam et')
+        continue_button.clicked.connect(self.resume_interrupted)
+        controls.addWidget(continue_button)
         cancel = QPushButton('Seçili görevi iptal et')
         cancel.clicked.connect(self.cancel)
-        layout.addWidget(cancel, alignment=Qt.AlignmentFlag.AlignRight)
+        controls.addWidget(cancel)
+        controls.addStretch()
+        layout.addLayout(controls)
         area.addWidget(frame)
 
     def make_history(self):
@@ -607,19 +613,40 @@ class Kapcatch(QMainWindow):
     def open_browser(self, name):
         self.work(lambda: open_browser_extensions(name), lambda _: None)
 
+    def resume_interrupted(self):
+        selected = self.active_list.currentItem()
+        if not selected:
+            return
+        task = selected.data(Qt.ItemDataRole.UserRole) or {}
+        if task.get('status') != 'awaiting_confirmation':
+            self.failure('Bu görev yeniden başlatma onayı beklemiyor.')
+            return
+        task_id = task.get('id')
+        if task_id:
+            self.work(lambda: api('/api/task/' + task_id + '/resume',
+                                  dict(user_confirmed=True)), lambda _: self.refresh())
+
     def retry_task(self):
         selected = self.history_list.currentItem()
         if selected is None:
             return
         task = selected.data(Qt.ItemDataRole.UserRole) or {}
         if task.get('status') not in ('failed', 'cancelled'):
-            self.failure('Yalnızca başarısız veya iptal edilmiş görev yeniden başlatılabilir.')
+            self.failure('Yalnızca başarısız veya iptal edilmiş görev yeniden denenebilir.')
             return
-        task_id = task.get('id')
-        if task_id:
-            # Explicit click and consent; never an automatic retry.
-            self.work(lambda: api('/api/task/' + task_id + '/resume',
-                                  dict(user_confirmed=True)), lambda _: self.refresh())
+        folder = task.get('output_dir') or self.folder.text().strip()
+        if not Path(folder).is_dir():
+            self.failure('Önce geçerli bir kayıt klasörü belirleyin.')
+            return
+        # A retry is a NEW explicitly approved task, not a resume of a failed task.
+        payload = dict(user_confirmed=True, url=task.get('url'),
+                       page_url=task.get('page_url'),
+                       media_type=task.get('media_type', 'video'),
+                       output_dir=folder, format_spec=task.get('format_spec'),
+                       output_format=task.get('output_format') or 'mp4',
+                       max_height=task.get('max_height'),
+                       audio_bitrate=task.get('audio_bitrate'))
+        self.work(lambda: api('/api/task', payload), lambda _: (self.show_page(2), self.refresh()))
 
     def open_output_folder(self):
         selected = self.history_list.currentItem()
