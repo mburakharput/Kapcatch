@@ -50,6 +50,7 @@ class Task:
         output_format: str = 'mp4',
         max_height: Optional[int] = None,
         audio_bitrate: Optional[int] = None,
+        title: Optional[str] = None,
     ):
         self.id = task_id
         self.url = url
@@ -59,6 +60,7 @@ class Task:
         self.output_format = output_format
         self.max_height = max_height
         self.audio_bitrate = audio_bitrate
+        self.title = title[:240] if isinstance(title, str) else None
         self.speed = None
         self.eta = None
         self.output_dir = output_dir or str(config.DOWNLOAD_DIR)
@@ -92,6 +94,7 @@ class Task:
         return {
             'id': self.id,
             'url': self.url,
+            'title': self.title,
             'page_url': self.page_url,
             'output_dir': self.output_dir,
             'format_spec': self.format_spec,
@@ -299,6 +302,7 @@ class TaskManager:
         output_format: str = 'mp4',
         max_height: Optional[int] = None,
         audio_bitrate: Optional[int] = None,
+        title: Optional[str] = None,
     ) -> Task:
         """Yeni görev oluştur ve kuyrukta beklet"""
         if self.updating:
@@ -316,6 +320,7 @@ class TaskManager:
             output_format=output_format,
             max_height=max_height,
             audio_bitrate=audio_bitrate,
+            title=title,
         )
         
         async with self.lock:
@@ -388,7 +393,8 @@ class TaskManager:
                     continue
                 task = Task(item['id'], item['url'], item['media_type'],
                             item.get('format_spec'), item.get('output_dir'), item.get('page_url'),
-                            item.get('output_format','mp4'), item.get('max_height'), item.get('audio_bitrate'))
+                            item.get('output_format','mp4'), item.get('max_height'), item.get('audio_bitrate'),
+                            item.get('title'))
                 old_status = item.get('status', 'pending')
                 task.status = TaskStatus(old_status)
                 task.progress = item.get('progress', 0)
