@@ -3,6 +3,12 @@
 Bu sürüm GitHub'daki geliştirme dalında hazırlanmıştır. Windows kurulum EXE'si henüz derlenmemiş ve gerçek tarayıcı kabul testleri tamamlanmamıştır.
 
 - PySide6 tabanlı yeni Windows arayüzü ve açık/koyu tema
+- İndirme kuyruğu ve geçmişte başlıklı, hız/byte/ilerleme ayrıntılı görev kartları; başlıklar yeniden açılışta korunur
+- Ayarlarda resmî yayımın SHA-256 ve boyutuyla doğrulanan, iki ayrı kullanıcı onayı isteyen yükseltme
+- Kurulum bileşenlerinin yerel SHA-256 tutarlılık denetimi ve tarayıcı eşleştirmesini onarma
+- Otomatik GitHub Actions tetikleyicisi kapatıldı; bağımsız yerel `installer/verify-source.ps1` doğrulama betiği
+- Güncelleme özel GitHub deposunda kamuya açık yayın yoksa çalışmaz; sessiz kurulum veya paketlenmiş yt-dlp'nin bağımsız değişimi yapılmaz
+
 - Masaüstünde görsel kapaklı medya kartları ve arka planda sınırlandırılmış küçük resim yükleme
 - Farklı sekmelerden gelen aynı medyanın tek kartta gösterilmesi
 - MP3/M4A için 128/192/256/320 kb/sn kalite seçimi
