@@ -50,6 +50,14 @@ def safe_release_url(url: str) -> bool:
         return False
 
 
+def official_installer_url(url: str) -> bool:
+    if not safe_release_url(url):
+        return False
+    parts = urlsplit(url)
+    return (parts.hostname == "github.com" and
+            parts.path.startswith("/mburakharput/Kapcatch/releases/download/"))
+
+
 class CheckedRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not safe_release_url(newurl):
@@ -103,7 +111,7 @@ def check_update(current_version: str, release_data: dict | None = None) -> dict
         link = str(asset.get("browser_download_url") or "")
         digest = str(asset.get("digest") or "")
         size = asset.get("size")
-        if (not safe_release_url(link) or not re.fullmatch(r"sha256:[a-fA-F0-9]{64}", digest)
+        if (not official_installer_url(link) or not re.fullmatch(r"sha256:[a-fA-F0-9]{64}", digest)
                 or not isinstance(size, int) or isinstance(size, bool)
                 or not 0 < size <= MAX_INSTALLER_BYTES):
             raise UpdateError("Yayın dosyasının SHA-256 veya boyut doğrulaması eksik")
@@ -115,7 +123,7 @@ def check_update(current_version: str, release_data: dict | None = None) -> dict
 
 def stage_installer(update: dict, directory: str | Path, opener=None) -> Path:
     """Atomically stage a hash-verified official installer without executing it."""
-    if not update.get("update_available") or not safe_release_url(update.get("url")):
+    if not update.get("update_available") or not official_installer_url(update.get("url")):
         raise UpdateError("Güncelleme bağlantısı geçersiz")
     expected_hash = update.get("sha256")
     expected_size = update.get("size")
