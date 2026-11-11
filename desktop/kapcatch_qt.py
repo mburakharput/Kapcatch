@@ -19,6 +19,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, 
 from PySide6.QtGui import QIcon
 from media_cards import MediaCard, fetch_thumbnail, safe_thumbnail_url
 from verified_updates import check_update, stage_installer
+from task_cards import TaskCard
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
@@ -60,6 +61,8 @@ QWidget#mediaCard { background:transparent; }
 QLabel#thumb { background:#233653; border:1px solid #3c5477; border-radius:9px; font-size:21pt; }
 QLabel#mediaTitle { color:#edf3ff; }
 QLabel#mediaMeta { color:#acbedb; }
+QLabel#taskTitle { color:#edf3ff; font-weight:600; }
+QLabel#taskState,QLabel#taskMeta { color:#acbedb; }
 """
 
 
@@ -89,6 +92,8 @@ QWidget#mediaCard { background:transparent; }
 QLabel#thumb { background:#edf2f9; border:1px solid #cdd9e9; border-radius:9px; font-size:21pt; }
 QLabel#mediaTitle { color:#14213a; }
 QLabel#mediaMeta { color:#52617a; }
+QLabel#taskTitle { color:#152238; font-weight:600; }
+QLabel#taskState,QLabel#taskMeta { color:#52617a; }
 """
 
 
@@ -950,20 +955,20 @@ class Kapcatch(QMainWindow):
                     size = f" · {received / 1048576:.1f} MiB"
                     if isinstance(total, int) and total > 0:
                         size += f" / {total / 1048576:.1f} MiB"
-                heading = str(task.get('url') or '')[:90]
-                text_value = f"{heading}\n{state} · {pct}{size} · {speed} {eta}".strip()
-                entry = QListWidgetItem(text_value)
+                entry = QListWidgetItem(str(task.get('url') or 'Medya')[:120])
                 entry.setData(Qt.ItemDataRole.UserRole, task)
-                if state in ('completed', 'cancelled', 'failed'):
-                    self.history_list.addItem(entry)
-                    if task.get('id') == history_id:
-                        self.history_list.setCurrentItem(entry)
+                entry.setToolTip(str(task.get('error') or task.get('message') or '')[:400])
+                terminal = state in ('completed', 'cancelled', 'failed')
+                entry.setSizeHint(QSize(0, 78 if terminal else 99))
+                target = self.history_list if terminal else self.active_list
+                target.addItem(entry)
+                target.setItemWidget(entry, TaskCard(task, show_progress=not terminal))
+                if task.get('id') == (history_id if terminal else active_id):
+                    target.setCurrentItem(entry)
+                if terminal:
                     completed += state == 'completed'
                     failed += state == 'failed'
                 else:
-                    self.active_list.addItem(entry)
-                    if task.get('id') == active_id:
-                        self.active_list.setCurrentItem(entry)
                     active += 1
                     if isinstance(percent, (int, float)):
                         first_progress = int(percent)
