@@ -1,0 +1,78 @@
+# Offline source verification for Kapcatch 0.4. No GitHub Actions,
+# no EXE build, no installer, no publication.
+param(
+  [switch]$InstallDependencies,
+  [switch]$SkipAudioConversion
+)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+Push-Location $root
+try {
+  if ($InstallDependencies) {
+    python -m pip install -r .\prism-engine\requirements.txt "PySide6>=6.8,<7"
+    if ($LASTEXITCODE -ne 0) { throw 'Python dependencies installation failed' }
+    Push-Location .\prism-extension
+    try {
+      npm.cmd ci
+      if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+    } finally { Pop-Location }
+  }
+
+  $pythonFiles = @(
+    '.\desktop\kapcatch_qt.py',
+    '.\desktop\media_cards.py',
+    '.\desktop\task_cards.py',
+    '.\desktop\verified_updates.py',
+    '.\desktop\installation_doctor.py',
+    '.\prism-engine\api\server.py',
+    '.\prism-engine\core\media_snapshot.py',
+    '.\prism-engine\core\image_download.py',
+    '.\prism-engine\core\media_engine.py',
+    '.\native-messaging\native_host.py'
+  )
+  python -m py_compile @pythonFiles
+  if ($LASTEXITCODE -ne 0) { throw 'Python syntax check failed' }
+
+  $rootPatterns = @(
+    'test_desktop_04_contract.py',
+    'test_media_snapshot.py',
+    'test_direct_image_04.py',
+    'test_native_bridge.py',
+    'test_desktop_qt_smoke.py',
+    'test_media_cards_04.py',
+    'test_verified_updates.py',
+    'test_installation_doctor.py',
+    'test_task_cards_04.py'
+  )
+  foreach ($name in $rootPatterns) {
+    if (!(Test-Path -LiteralPath (Join-Path $root "tests\$name"))) {
+      throw "Missing regression suite: $name"
+    }
+    python -m unittest discover -s tests -p $name -v
+    if ($LASTEXITCODE -ne 0) { throw "Regression failed: $name" }
+  }
+
+  if (!$SkipAudioConversion) {
+    ffmpeg -version | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'FFmpeg missing; use -SkipAudioConversion only for source smoke tests' }
+  }
+  Push-Location .\prism-engine
+  try {
+    $suite = @('tests.test_persistence_regression','tests.test_ytdlp_command_fix',
+               'tests.test_consent','tests.test_x_formats')
+    if (!$SkipAudioConversion) { $suite += 'tests.test_processing' }
+    python -m unittest @suite -v
+    if ($LASTEXITCODE -ne 0) { throw 'Engine tests failed' }
+  } finally { Pop-Location }
+
+  Push-Location .\prism-extension
+  try {
+    npm.cmd run typecheck
+    if ($LASTEXITCODE -ne 0) { throw 'TypeScript typecheck failed' }
+    npm.cmd test
+    if ($LASTEXITCODE -ne 0) { throw 'Extension tests failed' }
+    npm.cmd run build
+    if ($LASTEXITCODE -ne 0) { throw 'Extension build check failed' }
+  } finally { Pop-Location }
+  Write-Host 'Kapcatch source verified; no Windows EXE has been built.' -ForegroundColor Green
+} finally { Pop-Location }
