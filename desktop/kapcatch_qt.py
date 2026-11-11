@@ -21,6 +21,7 @@ from media_cards import MediaCard, fetch_thumbnail, safe_thumbnail_url
 from verified_updates import check_update, stage_installer, verify_staged_installer
 from task_cards import TaskCard
 from installation_doctor import installation_report
+from engine_updates import check_yt_dlp_release, install_yt_dlp_sidecar, remove_yt_dlp_sidecar
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
@@ -270,6 +271,7 @@ class Kapcatch(QMainWindow):
         self.running = False
         self.motor_starting = False
         self.available_update = None
+        self.available_engine_update = None
         self.staged_installer = None
         self._ui()
         self.apply_theme()
@@ -626,6 +628,21 @@ class Kapcatch(QMainWindow):
         update_buttons.addWidget(self.update_install_btn)
         update_buttons.addStretch()
         layout.addLayout(update_buttons)
+        layout.addWidget(label('yt-dlp indirme motoru güncellemesi (ayrı bileşen)', 'section'))
+        self.engine_update_status = label('Yeni yt-dlp sürümü henüz kontrol edilmedi.', 'muted')
+        layout.addWidget(self.engine_update_status)
+        engine_buttons = QHBoxLayout()
+        self.engine_check_button = QPushButton('yt-dlp güncellemesini kontrol et')
+        self.engine_check_button.clicked.connect(self.check_engine_release)
+        self.engine_update_button = QPushButton('yt-dlp güncellemesini yükle')
+        self.engine_update_button.clicked.connect(self.install_engine_release)
+        self.engine_update_button.setEnabled(False)
+        self.engine_rollback_button = QPushButton('Paketli motora dön')
+        self.engine_rollback_button.clicked.connect(self.rollback_engine_release)
+        engine_buttons.addWidget(self.engine_check_button)
+        engine_buttons.addWidget(self.engine_update_button)
+        engine_buttons.addWidget(self.engine_rollback_button)
+        layout.addLayout(engine_buttons)
         area.addWidget(frame)
         area.addStretch()
 
@@ -658,6 +675,70 @@ class Kapcatch(QMainWindow):
                 'Dosyalar kontrol edildi. Tarayıcı eşleştirmeleri: '
                 + (', '.join(paired) if paired else 'Henüz kaydedilmedi'))
         self.work(inspect, done)
+
+    def _no_active_downloads(self):
+        tasks = api('/api/tasks')
+        if any(task.get('status') in ('pending', 'downloading', 'processing')
+               for task in tasks):
+            raise RuntimeError('Aktif indirmeler varken motor değiştirilemez.')
+
+    def check_engine_release(self):
+        self.engine_check_button.setEnabled(False)
+        self.engine_update_button.setEnabled(False)
+        self.engine_update_status.setText('Resmî yt-dlp sürümü kontrol ediliyor...')
+        def done(result):
+            self.engine_check_button.setEnabled(True)
+            self.available_engine_update = result
+            self.engine_update_button.setEnabled(True)
+            self.engine_update_status.setText('Mevcut resmî yt-dlp yayımı: ' + result['version'])
+        def failed(error):
+            self.engine_check_button.setEnabled(True)
+            self.engine_update_status.setText('yt-dlp sürüm kontrolü başarısız: ' + error)
+        self.work(check_yt_dlp_release, done, failed)
+
+    def install_engine_release(self):
+        release = self.available_engine_update
+        if not release:
+            return
+        answer = QMessageBox.question(
+            self, 'Kapcatch yt-dlp güncellemesi',
+            'Resmî yt-dlp ' + release['version'] + ' dosyası SHA-256 doğrulanarak '
+            'indirilsin mi? Mevcut indirmeler bitmiş olmalı. Yeni motor '
+            'Kapcatch motoru yeniden başlatıldığında etkinleşir.',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.engine_update_button.setEnabled(False)
+        state_dir = TOKEN.parent
+        def action():
+            self._no_active_downloads()
+            return install_yt_dlp_sidecar(release, state_dir)
+        def done(result):
+            self.engine_update_button.setEnabled(True)
+            self.engine_update_status.setText(
+                'yt-dlp ' + result['version'] + ' doğrulandı. '
+                'Yeni sürüm için Kapcatch motorunu yeniden başlatın.')
+        def failed(error):
+            self.engine_update_button.setEnabled(True)
+            self.engine_update_status.setText('yt-dlp güncellemesi başarısız: ' + error)
+        self.work(action, done, failed)
+
+    def rollback_engine_release(self):
+        answer = QMessageBox.question(
+            self, 'Paketli yt-dlp motoruna dönüş',
+            'Doğrulanan harici yt-dlp dosyası kaldırılsın mı? '
+            'Kapcatch motoru yeniden başladığında paket içindeki sürüm kullanılır.',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        def action():
+            self._no_active_downloads()
+            remove_yt_dlp_sidecar(TOKEN.parent)
+        self.work(action,
+                  lambda _: self.engine_update_status.setText(
+                      'Paketli yt-dlp seçildi; motor yeniden başlatıldığında etkinleşir.'))
 
     def check_release(self):
         self.update_check_btn.setEnabled(False)
