@@ -29,9 +29,10 @@ from PySide6.QtWidgets import (
 )
 
 ROOT = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent.parent
+SOURCE_MODE = not getattr(sys, 'frozen', False)
 MOTOR = ROOT / 'prism-motor.exe'
 NATIVE = ROOT / 'prism-native-host.exe'
-EXTENSION = ROOT / 'extension'
+EXTENSION = ROOT / ('prism-extension/dist' if SOURCE_MODE else 'extension')
 TOKEN = Path(os.environ.get('KLIPIVO_HOME', str(Path.home() / '.prism'))) / 'engine-token'
 SETTINGS = Path(os.environ.get('APPDATA', str(Path.home()))) / 'KLIPIVO' / 'desktop.json'
 BASE = 'http://127.0.0.1:' + os.environ.get('KLIPIVO_PORT', '9999')
@@ -40,6 +41,7 @@ EXT_ID = re.compile(r'^[a-p]{32}$')
 STYLE = """
 QMainWindow, QWidget#root { background:#0b1220; color:#edf3ff; }
 QWidget { font-family:"Segoe UI"; font-size:10pt; }
+QLabel { color:#edf3ff; }
 QFrame#sidebar { background:#131d30; border-right:1px solid #2b3950; }
 QFrame#card { background:#17243a; border:1px solid #30415d; border-radius:14px; }
 QLabel#brand { font-size:23pt; font-weight:700; color:#fff; }
@@ -53,6 +55,7 @@ QPushButton { background:#293b57; border:1px solid #405474; border-radius:9px;
 QPushButton:hover { background:#365277; }
 QPushButton:disabled { color:#788ba6; background:#1b293d; }
 QPushButton#primary { background:#4c6af3; color:white; font-weight:600; }
+QComboBox QAbstractItemView { background:#17243a; color:#f3f7ff; selection-background-color:#304b83; }
 QPushButton#nav { background:transparent; border:0; text-align:left; padding:13px; }
 QPushButton#nav:checked { background:#2a3c62; }
 QProgressBar { border:0; border-radius:5px; background:#314058; height:8px; color:transparent; }
@@ -71,6 +74,7 @@ QLabel#taskState,QLabel#taskMeta { color:#acbedb; }
 LIGHT_STYLE = """
 QMainWindow, QWidget#root { background:#f6f8fc; color:#152238; }
 QWidget { font-family:"Segoe UI"; font-size:10pt; }
+QLabel { color:#152238; }
 QFrame#sidebar { background:#e8eef7; border-right:1px solid #cbd6e5; }
 QFrame#card { background:#ffffff; border:1px solid #d6e0ed; border-radius:14px; }
 QLabel#brand { font-size:23pt; font-weight:700; color:#172339; }
@@ -84,6 +88,7 @@ QPushButton { background:#e4ebf5; border:1px solid #cbd6e5; border-radius:9px;
 QPushButton:hover { background:#d4e0f0; }
 QPushButton:disabled { color:#8a9aaf; background:#edf1f7; }
 QPushButton#primary { background:#4c6af3; color:#fff; font-weight:600; }
+QComboBox QAbstractItemView { background:#fff; color:#152238; selection-background-color:#dce6fa; }
 QPushButton#nav { background:transparent; border:0; text-align:left; padding:13px; }
 QPushButton#nav:checked { background:#dce6fa; color:#16294e; }
 QProgressBar { border:0; border-radius:5px; background:#e5ecf5; height:8px; color:transparent; }
@@ -340,7 +345,7 @@ class Kapcatch(QMainWindow):
             nav.addWidget(button)
             self.buttons.append(button)
         nav.addStretch()
-        nav.addWidget(label('Kapcatch 0.4 • geliştirme', 'muted'))
+        nav.addWidget(label('Kapcatch 0.4 • ' + ('Kaynak testi' if SOURCE_MODE else 'Windows'), 'muted'))
         horizontal.addWidget(sidebar)
         center = QWidget()
         layout = QVBoxLayout(center)
@@ -437,6 +442,13 @@ class Kapcatch(QMainWindow):
         frame, layout = card('Tarayıcılarda algılanan medyalar')
         layout.addWidget(label('Açık X, YouTube ve diğer desteklenen sayfalardaki medya burada görünür. '
                                'Liste otomatik güncellenir; algılama indirme başlatmaz.', 'muted'))
+        self.media_connection_hint = label(
+            'Kaynak testinde tarayıcıdan otomatik medya aktarımı için Native Messaging bağlantısı '
+            'gerekir. Bu test ayrı bir port kullanır; eski kurulu eklenti ona kendiliğinden bağlanmaz.'
+            if SOURCE_MODE else
+            'Tarayıcı eklentisi bağlıysa algılanan medya burada görünür.',
+            'muted')
+        layout.addWidget(self.media_connection_hint)
         filter_row = QHBoxLayout()
         filter_row.addWidget(label('İçerik türü'))
         self.media_filter = QComboBox()
@@ -572,6 +584,11 @@ class Kapcatch(QMainWindow):
         frame, layout = card('Chrome / Edge bağlantıları')
         layout.addWidget(label('Tarayıcının eklentiler sayfasından paketlenmemiş extension klasörünü '
                                'yükleyip görünen kimliği bağlayın. Tarayıcı güvenlik onayı zorunludur.', 'muted'))
+        if SOURCE_MODE:
+            layout.addWidget(label(
+                'Kaynak testi: Hazırlanan eklenti klasörü gösterilir; yerel Native Host EXE '
+                'henüz oluşturulmamışsa eşleştirme kullanılamaz. Canlı tarayıcı eşitlemesini '
+                'Windows kurulum paketinden sonra test edin.', 'muted'))
         for name in ('Chrome', 'Edge'):
             row = QHBoxLayout()
             entry = QLineEdit(self.settings.get(name.lower() + '_id', ''))
@@ -595,8 +612,14 @@ class Kapcatch(QMainWindow):
     def make_settings(self):
         area = self.page()
         frame, layout = card('Durum ve ayarlar')
-        layout.addWidget(label('Motor: ' + str(MOTOR), 'muted'))
-        layout.addWidget(label('Native host: ' + str(NATIVE), 'muted'))
+        if SOURCE_MODE:
+            layout.addWidget(label('Çalışma modu: Kaynak testi · Python motoru · '
+                                   + os.environ.get('KLIPIVO_PORT', '9999') + ' portu', 'muted'))
+            layout.addWidget(label('Paketli motor ve Native Host yolları derlemeden sonra '
+                                   'kullanılabilir.', 'muted'))
+        else:
+            layout.addWidget(label('Motor: ' + str(MOTOR), 'muted'))
+            layout.addWidget(label('Native host: ' + str(NATIVE), 'muted'))
         theme_row = QHBoxLayout()
         theme_row.addWidget(label('Görünüm'))
         self.theme_choice = QComboBox()
