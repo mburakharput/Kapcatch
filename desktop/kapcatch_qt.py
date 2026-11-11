@@ -18,7 +18,7 @@ from urllib.request import Request, urlopen
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, QSize
 from PySide6.QtGui import QIcon
 from media_cards import MediaCard, fetch_thumbnail, safe_thumbnail_url
-from verified_updates import check_update, stage_installer
+from verified_updates import check_update, stage_installer, verify_staged_installer
 from task_cards import TaskCard
 from installation_doctor import installation_report
 from PySide6.QtWidgets import (
@@ -720,9 +720,10 @@ class Kapcatch(QMainWindow):
 
     def launch_verified_installer(self, path):
         try:
+            verify_staged_installer(path, self.available_update or {})
             subprocess.Popen([str(path)], cwd=str(path.parent),
                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        except OSError as error:
+        except (OSError, ValueError, RuntimeError) as error:
             self.work(lambda: api('/api/update/abort', {}), lambda _: None,
                       lambda _: None)
             self.failure('Windows kurucusu başlatılamadı: ' + str(error))
