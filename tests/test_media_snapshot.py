@@ -35,8 +35,26 @@ class MediaSnapshotTests(unittest.TestCase):
         item = result["items"][0]
         self.assertEqual(item["url"], "https://x.com/example/status/123")
         self.assertEqual(item["title"], "Gönderi başlığı")
-        for secret in ("cookie", "authorization", "thumbnailUrl"):
+        for secret in ("cookie", "authorization"):
             self.assertNotIn(secret, item)
+        self.assertEqual(item["thumbnailUrl"], "")
+
+    def test_public_thumbnails_only(self):
+        self.store.update({
+            "pageUrl": "https://x.com/home",
+            "items": [
+                {"id": "one", "type": "video", "url": "https://x.com/u/status/1",
+                 "thumbnailUrl": "https://pbs.twimg.com/media/photo.jpg"},
+                {"id": "two", "type": "video", "url": "https://x.com/u/status/2",
+                 "thumbnailUrl": "http://127.0.0.1/secret"},
+                {"id": "three", "type": "video", "url": "https://x.com/u/status/3",
+                 "thumbnailUrl": "https://pbs.twimg.com.evil.example/secret"},
+            ]
+        })
+        images = {item["id"]: item["thumbnailUrl"] for item in self.store.list_items()["items"]}
+        self.assertEqual(images["one"], "https://pbs.twimg.com/media/photo.jpg")
+        self.assertFalse(images["two"])
+        self.assertFalse(images["three"])
 
     def test_dedupe_and_empty_viewport_replaces_previous(self):
         page = "https://x.com/home"
