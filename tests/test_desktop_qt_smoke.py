@@ -4,11 +4,13 @@ import sys
 import pathlib
 import unittest
 from unittest.mock import patch
+import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "desktop"))
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QListWidgetItem
+from PySide6.QtCore import Qt
 from kapcatch_qt import Kapcatch
 
 
@@ -42,6 +44,50 @@ class DesktopSmokeTests(unittest.TestCase):
         self.window.media_filter.setCurrentIndex(2)
         self.assertEqual(self.window.media_list.count(), 1)
         self.assertEqual(self.window.media_list.item(0).data(256)["id"], "two")
+
+    def test_image_selection_requires_explicit_download_button(self):
+        item = {"id": "image-1", "type": "image", "title": "Görsel",
+                "url": "https://pbs.twimg.com/media/image.jpg",
+                "pageUrl": "https://x.com/user/status/123", "downloadable": True}
+        self.window.media = [item]
+        self.window.draw_media()
+        self.window.media_list.setCurrentRow(0)
+        with patch.object(self.window, "work") as work:
+            self.window.use_media()
+            self.assertTrue(self.window.download_btn.isEnabled())
+            work.assert_not_called()
+
+    def test_failed_retry_creates_new_confirmed_task(self):
+        with tempfile.TemporaryDirectory() as directory:
+            entry = QListWidgetItem("failed")
+            entry.setData(Qt.ItemDataRole.UserRole, {
+                "id": "task_failed", "status": "failed", "url": "https://x.com/u/status/123",
+                "media_type": "video", "output_dir": directory, "output_format": "mp4",
+                "max_height": 720,
+            })
+            self.window.history_list.addItem(entry)
+            self.window.history_list.setCurrentItem(entry)
+            with patch.object(self.window, "work") as work, patch("kapcatch_qt.api") as api:
+                self.window.retry_task()
+                work.call_args.args[0]()
+                route, payload = api.call_args.args
+                self.assertEqual(route, "/api/task")
+                self.assertTrue(payload["user_confirmed"])
+                self.assertEqual(payload["max_height"], 720)
+
+    def test_interrupted_resume_uses_resume_api(self):
+        entry = QListWidgetItem("awaiting")
+        entry.setData(Qt.ItemDataRole.UserRole, {
+            "id": "task_waiting", "status": "awaiting_confirmation"
+        })
+        self.window.active_list.addItem(entry)
+        self.window.active_list.setCurrentItem(entry)
+        with patch.object(self.window, "work") as work, patch("kapcatch_qt.api") as api:
+            self.window.resume_interrupted()
+            work.call_args.args[0]()
+            self.assertEqual(api.call_args.args[0], "/api/task/task_waiting/resume")
+            self.assertTrue(api.call_args.args[1]["user_confirmed"])
+
 
 
 if __name__ == "__main__":
