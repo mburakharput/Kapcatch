@@ -38,7 +38,7 @@ class DesktopSmokeTests(unittest.TestCase):
         import kapcatch_qt
         self.assertIn("QLabel { color:#edf3ff; }", kapcatch_qt.STYLE)
         self.assertIn("QLabel { color:#152238; }", kapcatch_qt.LIGHT_STYLE)
-        self.assertIn("prism-extension/dist", str(kapcatch_qt.EXTENSION).replace("\\\\", "/"))
+        self.assertIn("prism-extension/dist", str(kapcatch_qt.EXTENSION).replace(chr(92), "/"))
         self.assertIn("Native Messaging", self.window.media_connection_hint.text())
 
     def test_media_view_filters_without_downloading(self):
