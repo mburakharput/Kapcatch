@@ -24,6 +24,8 @@ try {
     '.\desktop\task_cards.py',
     '.\desktop\verified_updates.py',
     '.\desktop\installation_doctor.py',
+    '.\desktop\engine_updates.py',
+    '.\prism-engine\core\yt_dlp_sidecar.py',
     '.\prism-engine\api\server.py',
     '.\prism-engine\core\media_snapshot.py',
     '.\prism-engine\core\image_download.py',
@@ -42,7 +44,9 @@ try {
     'test_media_cards_04.py',
     'test_verified_updates.py',
     'test_installation_doctor.py',
-    'test_task_cards_04.py'
+    'test_task_cards_04.py',
+    'test_yt_dlp_sidecar.py',
+    'test_engine_updates.py'
   )
   foreach ($name in $rootPatterns) {
     if (!(Test-Path -LiteralPath (Join-Path $root "tests\$name"))) {
