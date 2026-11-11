@@ -154,6 +154,7 @@ class Kapcatch(QMainWindow):
         self.settings = settings_read()
         self.formats = []
         self.media = []
+        self.selected_media = None
         self.format_url = None
         self.running = False
         self.motor_starting = False
@@ -375,6 +376,7 @@ class Kapcatch(QMainWindow):
 
     def invalidate_analysis(self):
         self.format_url = None
+        self.selected_media = None
         self.download_btn.setEnabled(False)
 
     def pick_folder(self):
@@ -422,14 +424,24 @@ class Kapcatch(QMainWindow):
             self.failure('Bu içerik indirmeye uygun görünmüyor.')
             return
         self.url.setText(media.get('pageUrl') or media.get('url') or '')
+        self.selected_media = media
         self.show_page(0)
-        self.inspect()
+        if media.get('type') == 'image':
+            self.quality.clear()
+            self.quality.addItem('Özgün görsel', None)
+            self.source_title.setText(media.get('title') or 'Görsel')
+            self.download_btn.setEnabled(True)
+        else:
+            self.inspect()
 
     def download(self):
-        if self.running or not self.format_url or self.url.text().strip() != self.format_url:
+        if self.running:
+            return
+        image = self.selected_media if self.selected_media and self.selected_media.get('type') == 'image' else None
+        if not image and (not self.format_url or self.url.text().strip() != self.format_url):
             return
         quality = self.quality.currentData()
-        if not isinstance(quality, int):
+        if not image and not isinstance(quality, int):
             self.failure('Önce bir kalite seçin.')
             return
         folder = self.folder.text().strip()
@@ -440,10 +452,12 @@ class Kapcatch(QMainWindow):
         self.download_btn.setEnabled(False)
         # A task is created only from this explicit click handler.
         payload = {
-            'user_confirmed': True, 'url': self.format_url, 'page_url': self.format_url,
-            'media_type': 'audio' if output in ('mp3', 'm4a') else 'video',
-            'output_format': output, 'output_dir': folder,
-            'max_height': quality if output not in ('mp3', 'm4a') else None,
+            'user_confirmed': True,
+            'url': image.get('url') if image else self.format_url,
+            'page_url': image.get('pageUrl') if image else self.format_url,
+            'media_type': 'image' if image else ('audio' if output in ('mp3', 'm4a') else 'video'),
+            'output_format': 'mp4' if image else output, 'output_dir': folder,
+            'max_height': None if image or output in ('mp3', 'm4a') else quality,
         }
         def complete(_):
             self.download_btn.setEnabled(True)
