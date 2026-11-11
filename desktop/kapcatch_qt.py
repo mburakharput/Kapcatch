@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import struct
 import sys
 from pathlib import Path
 from urllib.error import HTTPError
@@ -16,7 +17,7 @@ from urllib.request import Request, urlopen
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
+    QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
     QPushButton, QStackedWidget, QVBoxLayout, QWidget, QProgressBar,
 )
@@ -130,6 +131,37 @@ def browser_pair(browser, extension_id):
     path = 'Software\\' + vendor + '\\NativeMessagingHosts\\com.prism.manager'
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, '', 0, winreg.REG_SZ, str(target))
+
+
+def archive_selected_images(images, output_dir, title='Kapcatch görseller'):
+    if not NATIVE.is_file():
+        raise RuntimeError('Native Messaging bileşeni kurulmamış')
+    if not images or len(images) > 100:
+        raise ValueError('ZIP için 1–100 görsel seçin')
+    request = json.dumps({
+        'type': 'archive_images', 'userConfirmed': True, 'images': images,
+        'outputDir': output_dir, 'title': title,
+    }, ensure_ascii=False).encode('utf-8')
+    frame = struct.pack('<I', len(request)) + request
+    process = subprocess.Popen([str(NATIVE)], cwd=str(ROOT),
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL,
+                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    try:
+        stdout, _ = process.communicate(input=frame, timeout=140)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.communicate()
+        raise RuntimeError('Görsel ZIP işleminin süresi doldu')
+    if len(stdout) < 4:
+        raise RuntimeError('Görsel arşiv motoru yanıt vermedi')
+    size = struct.unpack('<I', stdout[:4])[0]
+    if not 0 < size <= 1024 * 1024 or len(stdout) < size + 4:
+        raise RuntimeError('Geçersiz arşiv motoru yanıtı')
+    reply = json.loads(stdout[4:4 + size].decode('utf-8'))
+    if not reply.get('ok'):
+        raise RuntimeError(reply.get('error') or 'Görsel arşivi oluşturulamadı')
+    return reply['data']
 
 
 class Signals(QObject):
@@ -347,6 +379,7 @@ class Kapcatch(QMainWindow):
         filter_row.addStretch()
         layout.addLayout(filter_row)
         self.media_list = QListWidget()
+        self.media_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.media_list.setSpacing(6)
         self.media_list.itemDoubleClicked.connect(lambda _: self.use_media())
         layout.addWidget(self.media_list)
@@ -354,6 +387,9 @@ class Kapcatch(QMainWindow):
         use = QPushButton('Seçileni analiz et')
         use.clicked.connect(self.use_media)
         buttons.addWidget(use)
+        archive = QPushButton('Seçilen görselleri ZIP indir')
+        archive.clicked.connect(self.download_image_zip)
+        buttons.addWidget(archive)
         buttons.addStretch()
         layout.addLayout(buttons)
         area.addWidget(frame)
@@ -375,6 +411,24 @@ class Kapcatch(QMainWindow):
             self.media_list.addItem(line)
             if selected_id == item.get('id'):
                 self.media_list.setCurrentItem(line)
+
+    def download_image_zip(self):
+        selection = [item.data(Qt.ItemDataRole.UserRole) or {}
+                     for item in self.media_list.selectedItems()]
+        images = [item for item in selection if item.get('type') == 'image']
+        if not images:
+            self.failure('ZIP oluşturmak için görsel seçin (Ctrl ile çoklu seçim).')
+            return
+        folder = self.folder.text().strip()
+        if not Path(folder).is_dir():
+            self.failure('Geçerli kayıt klasörü seçin.')
+            return
+        title = images[0].get('title') or 'Kapcatch görseller'
+        payload = [{'url': item['url']} for item in images]
+        # The user must press this button to create any image archive.
+        def complete(data):
+            QMessageBox.information(self, 'Kapcatch', 'Görsel arşivi hazır:\n' + str(data.get('path')))
+        self.work(lambda: archive_selected_images(payload, folder, title), complete)
 
     def make_downloads(self):
         area = self.page()
