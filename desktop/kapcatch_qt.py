@@ -313,6 +313,7 @@ class Kapcatch(QMainWindow):
         self.pool.setMaxThreadCount(5)
         self._jobs = set()
         self._closing = False
+        self._refresh_inflight = 0
         self.thumb_pool = QThreadPool(self)
         self.thumb_pool.setMaxThreadCount(3)
         self.thumb_cache = {}
@@ -1105,6 +1106,24 @@ class Kapcatch(QMainWindow):
         self.work(lambda: browser_pair(name, extension_id), complete)
 
     def refresh(self):
+        if self._closing or self._refresh_inflight:
+            return
+        # Never stack another batch on top of an unfinished API poll.
+        self._refresh_inflight = 3
+
+        def schedule_refresh(action, success, failure):
+            def complete(result):
+                try:
+                    success(result)
+                finally:
+                    self._refresh_inflight = max(0, self._refresh_inflight - 1)
+            def failed(error):
+                try:
+                    failure(error)
+                finally:
+                    self._refresh_inflight = max(0, self._refresh_inflight - 1)
+            self.work(action, complete, failed)
+
         def check_health():
             health = api('/api/health')
             try:
@@ -1118,8 +1137,8 @@ class Kapcatch(QMainWindow):
                 self.status.setText('● Eski motor · medya eşitleme desteklenmiyor')
             else:
                 self.status.setText('● Motor bağlı · ' + str(data.get('version', '')))
-        self.work(check_health, show_health,
-                  lambda _: self.status.setText('● Motor bağlantısı yok'))
+        schedule_refresh(check_health, show_health,
+                         lambda _: self.status.setText('● Motor bağlantısı yok'))
         def media_done(data):
             items = data.get('items', [])
             signature = json.dumps(items, sort_keys=True, ensure_ascii=False)
@@ -1128,7 +1147,7 @@ class Kapcatch(QMainWindow):
             self._media_signature = signature
             self.media = items
             self.draw_media()
-        self.work(lambda: api('/api/media'), media_done, lambda _: None)
+        schedule_refresh(lambda: api('/api/media'), media_done, lambda _: None)
 
         def tasks_done(tasks):
             if not isinstance(tasks, list):
@@ -1177,7 +1196,7 @@ class Kapcatch(QMainWindow):
                         first_progress = int(percent)
             self.progress.setValue(first_progress)
             self.counter.setText(f'Aktif: {active}   ·   Tamamlanan: {completed}   ·   Başarısız: {failed}')
-        self.work(lambda: api('/api/tasks'), tasks_done, lambda _: None)
+        schedule_refresh(lambda: api('/api/tasks'), tasks_done, lambda _: None)
 
 
 def main():
