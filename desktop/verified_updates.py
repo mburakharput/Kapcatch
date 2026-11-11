@@ -22,18 +22,20 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 API_URL = "https://api.github.com/repos/mburakharput/Kapcatch/releases/latest"
 MAX_INSTALLER_BYTES = 500 * 1024 * 1024
 ASSET_PATTERN = re.compile(r"^Kapcatch-Setup-(\d+\.\d+\.\d+)\.exe$", re.I)
-VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-rc(\d+))?$", re.I)
 
 
 class UpdateError(RuntimeError):
     pass
 
 
-def parse_version(value: str) -> tuple[int, int, int]:
+def parse_version(value: str) -> tuple[int, int, int, int]:
     match = VERSION_PATTERN.fullmatch(value.strip())
     if not match:
         raise UpdateError("Geçersiz uygulama sürümü")
-    return tuple(int(v) for v in match.groups())
+    major, minor, patch, rc = match.groups()
+    # Stable version is newer than every release candidate of the same number.
+    return int(major), int(minor), int(patch), 0 if rc is None else -int(rc)
 
 
 def safe_release_url(url: str) -> bool:
