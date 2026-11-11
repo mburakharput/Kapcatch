@@ -58,6 +58,7 @@ QPushButton#primary { background:#4c6af3; color:white; font-weight:600; }
 QComboBox QAbstractItemView { background:#17243a; color:#f3f7ff; selection-background-color:#304b83; }
 QPushButton#nav { background:transparent; border:0; text-align:left; padding:13px; }
 QPushButton#nav:checked { background:#2a3c62; }
+QPushButton#shortcut { background:#203353; border:1px solid #3a5279; padding:12px 16px; }
 QProgressBar { border:0; border-radius:5px; background:#314058; height:8px; color:transparent; }
 QProgressBar::chunk { background:#5779ff; border-radius:5px; }
 QListWidget::item { border-radius:12px; margin:3px; }
@@ -91,6 +92,7 @@ QPushButton#primary { background:#4c6af3; color:#fff; font-weight:600; }
 QComboBox QAbstractItemView { background:#fff; color:#152238; selection-background-color:#dce6fa; }
 QPushButton#nav { background:transparent; border:0; text-align:left; padding:13px; }
 QPushButton#nav:checked { background:#dce6fa; color:#16294e; }
+QPushButton#shortcut { background:#edf3fc; border:1px solid #cdd9e9; padding:12px 16px; }
 QProgressBar { border:0; border-radius:5px; background:#e5ecf5; height:8px; color:transparent; }
 QProgressBar::chunk { background:#5779ff; border-radius:5px; }
 QListWidget::item { border-radius:12px; margin:3px; }
@@ -433,8 +435,21 @@ class Kapcatch(QMainWindow):
         self.download_btn.clicked.connect(self.download)
         form.addWidget(self.download_btn, alignment=Qt.AlignmentFlag.AlignRight)
         area.addWidget(frame)
+        summary, summary_layout = card('İndirme durumu')
         self.counter = label('İndirme görevleri yükleniyor...', 'muted')
-        area.addWidget(self.counter)
+        summary_layout.addWidget(self.counter)
+        shortcuts = QHBoxLayout()
+        media_shortcut = QPushButton('▧  Algılanan medyalar')
+        media_shortcut.setObjectName('shortcut')
+        media_shortcut.clicked.connect(lambda: self.show_page(1))
+        downloads_shortcut = QPushButton('↓  İndirme kuyruğu')
+        downloads_shortcut.setObjectName('shortcut')
+        downloads_shortcut.clicked.connect(lambda: self.show_page(2))
+        shortcuts.addWidget(media_shortcut)
+        shortcuts.addWidget(downloads_shortcut)
+        shortcuts.addStretch()
+        summary_layout.addLayout(shortcuts)
+        area.addWidget(summary)
         area.addStretch()
 
     def make_media(self):
