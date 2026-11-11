@@ -1,5 +1,10 @@
 # Kapcatch
 
+> **Geliştirme durumu (0.4.0 RC1):** `feature/kapcatch-04-integrated-media` dalındaki yeni masaüstü sürümü hazır kaynak adaydır. Windows EXE ve gerçek Chrome/Edge kabul testleri tamamlanana kadar 0.3.0 kararlı sürümü koruyun. Kurulabilir 0.4.0 dosyası yayımlanmış değildir.
+
+Yeni sürümde PySide6 masaüstü uygulaması, tarayıcıdaki medyaları kullanıcı onayı olmadan indirmeden listeleyen yerel eşitleme, doğrudan seçili görsel indirme, seçilen fotoğraflar için ZIP ve açık/koyu tema bulunmaktadır. Browser eklentisi yine ilk kurulumda tarayıcı güvenlik onayı gerektirir.
+
+
 ![Kapcatch](branding/kapcatch.png)
 
 Kapcatch, Windows için Türkçe bir indirme merkezi ve Chrome/Edge eklentisidir.
