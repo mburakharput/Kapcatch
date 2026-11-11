@@ -84,6 +84,30 @@ def settings_save(settings):
     SETTINGS.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
+def browser_executable(browser):
+    if browser == 'Chrome':
+        relative = Path('Google/Chrome/Application/chrome.exe')
+    elif browser == 'Edge':
+        relative = Path('Microsoft/Edge/Application/msedge.exe')
+    else:
+        raise ValueError('Desteklenmeyen tarayıcı')
+    for base in (os.environ.get('PROGRAMFILES'), os.environ.get('PROGRAMFILES(X86)'),
+                 os.environ.get('LOCALAPPDATA')):
+        if base and (Path(base) / relative).is_file():
+            return Path(base) / relative
+    return None
+
+
+def open_browser_extensions(browser):
+    binary = browser_executable(browser)
+    if not binary:
+        raise RuntimeError(browser + ' bilgisayarda bulunamadı')
+    subprocess.Popen([str(binary), 'chrome://extensions/' if browser == 'Chrome'
+                      else 'edge://extensions/'], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+
+
 def browser_pair(browser, extension_id):
     import winreg
     if browser not in ('Chrome', 'Edge') or not EXT_ID.fullmatch(extension_id):
@@ -383,11 +407,17 @@ class Kapcatch(QMainWindow):
             entry.setPlaceholderText(name + ' eklenti kimliği (32 karakter)')
             button = QPushButton(name + ' bağla')
             button.clicked.connect(lambda _, n=name, e=entry: self.pair(n, e.text().strip()))
+            open_button = QPushButton('Eklentileri aç')
+            open_button.clicked.connect(lambda _, n=name: self.open_browser(n))
             row.addWidget(label(name))
             row.addWidget(entry, 1)
+            row.addWidget(open_button)
             row.addWidget(button)
             layout.addLayout(row)
         layout.addWidget(label('Eklenti: ' + str(EXTENSION), 'muted'))
+        copy_button = QPushButton('Eklenti klasör yolunu kopyala')
+        copy_button.clicked.connect(lambda: QApplication.clipboard().setText(str(EXTENSION)))
+        layout.addWidget(copy_button, alignment=Qt.AlignmentFlag.AlignLeft)
         area.addWidget(frame)
         area.addStretch()
 
@@ -500,6 +530,9 @@ class Kapcatch(QMainWindow):
             task_id = selected.data(Qt.ItemDataRole.UserRole)
             if task_id:
                 self.work(lambda: api('/api/task/' + task_id + '/cancel', {}), lambda _: self.refresh())
+
+    def open_browser(self, name):
+        self.work(lambda: open_browser_extensions(name), lambda _: None)
 
     def pair(self, name, extension_id):
         def complete(_):
