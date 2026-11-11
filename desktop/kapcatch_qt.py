@@ -16,7 +16,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, QSize, Slot
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QIcon, QPixmap, QPainter, QPen, QColor
 from media_cards import MediaCard, fetch_thumbnail, safe_thumbnail_url
 from verified_updates import check_update, stage_installer, verify_staged_installer
 from task_cards import TaskCard
@@ -57,7 +57,15 @@ QPushButton { background:#293b57; border:1px solid #405474; border-radius:9px;
 QPushButton:hover { background:#365277; }
 QPushButton:disabled { color:#788ba6; background:#1b293d; }
 QPushButton#primary { background:#4c6af3; color:white; font-weight:600; }
-QComboBox QAbstractItemView { background:#17243a; color:#f3f7ff; selection-background-color:#304b83; }
+QComboBox { min-height:26px; padding-right:38px; }
+QComboBox:hover { border:1px solid #60749d; background:#132238; }
+QComboBox:focus { border:1px solid #7189eb; }
+QComboBox::drop-down { subcontrol-origin:padding; subcontrol-position:top right;
+ width:34px; border:none; background:transparent; }
+QComboBox::down-arrow { image:none; width:0px; height:0px; }
+QComboBox QAbstractItemView { background:#17243a; color:#f3f7ff;
+ border:1px solid #405270; border-radius:8px; selection-background-color:#304b83;
+ outline:0px; }
 QPushButton#nav { background:transparent; border:0; text-align:left; padding:13px; }
 QPushButton#nav:checked { background:#2a3c62; }
 QPushButton#shortcut { background:#203353; border:1px solid #3a5279; padding:12px 16px; }
@@ -93,7 +101,15 @@ QPushButton { background:#e4ebf5; border:1px solid #cbd6e5; border-radius:9px;
 QPushButton:hover { background:#d4e0f0; }
 QPushButton:disabled { color:#8a9aaf; background:#edf1f7; }
 QPushButton#primary { background:#4c6af3; color:#fff; font-weight:600; }
-QComboBox QAbstractItemView { background:#fff; color:#152238; selection-background-color:#dce6fa; }
+QComboBox { min-height:26px; padding-right:38px; }
+QComboBox:hover { border:1px solid #a9bad1; background:#f8faff; }
+QComboBox:focus { border:1px solid #7189eb; }
+QComboBox::drop-down { subcontrol-origin:padding; subcontrol-position:top right;
+ width:34px; border:none; background:transparent; }
+QComboBox::down-arrow { image:none; width:0px; height:0px; }
+QComboBox QAbstractItemView { background:#fff; color:#152238;
+ border:1px solid #cbd6e5; border-radius:8px; selection-background-color:#dce6fa;
+ outline:0px; }
 QPushButton#nav { background:transparent; border:0; text-align:left; padding:13px; }
 QPushButton#nav:checked { background:#dce6fa; color:#16294e; }
 QPushButton#shortcut { background:#edf3fc; border:1px solid #cdd9e9; padding:12px 16px; }
@@ -218,6 +234,31 @@ def archive_selected_images(images, output_dir, title='Kapcatch görseller'):
     if not reply.get('ok'):
         raise RuntimeError(reply.get('error') or 'Görsel arşivi oluşturulamadı')
     return reply['data']
+
+
+class SoftComboBox(QComboBox):
+    """Soft anti-aliased chevron instead of the platform's sharp arrow."""
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        light = bool(self.property('lightTheme'))
+        color = QColor('#64748b' if light else '#a9bad7')
+        if not self.isEnabled():
+            color.setAlpha(110)
+        pen = QPen(color, 1.8)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        center_x = self.width() - 19
+        center_y = self.height() / 2
+        from PySide6.QtCore import QPointF
+        painter.drawLine(QPointF(center_x - 4, center_y - 2),
+                         QPointF(center_x, center_y + 2))
+        painter.drawLine(QPointF(center_x, center_y + 2),
+                         QPointF(center_x + 4, center_y - 2))
+        painter.end()
 
 
 class Signals(QObject):
@@ -516,7 +557,7 @@ class Kapcatch(QMainWindow):
         self.source_title = label('Bağlantı analizi bekleniyor.', 'muted')
         form.addWidget(self.source_title)
         row = QHBoxLayout()
-        self.quality = QComboBox()
+        self.quality = SoftComboBox()
         self.quality.addItem('Önce analiz et', None)
         self.format = QComboBox()
         self.format.addItems(['mp4', 'mkv', 'webm', 'mp3', 'm4a'])
@@ -816,7 +857,11 @@ class Kapcatch(QMainWindow):
         area.addStretch()
 
     def apply_theme(self):
-        self.setStyleSheet(LIGHT_STYLE if self.settings.get('theme') == 'light' else STYLE)
+        light = self.settings.get('theme') == 'light'
+        self.setStyleSheet(LIGHT_STYLE if light else STYLE)
+        for combo in self.findChildren(SoftComboBox):
+            combo.setProperty('lightTheme', light)
+            combo.update()
 
     def set_theme(self, index):
         self.settings['theme'] = 'light' if index == 1 else 'dark'
