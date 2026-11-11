@@ -37,6 +37,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import config
 from core.x_post import canonical_x_post
 from core.platforms import platform_for_url
+from core.yt_dlp_sidecar import command_for_engine
 
 logger = logging.getLogger(__name__)
 
@@ -56,8 +57,7 @@ class ProcessManager:
         # Always use the yt-dlp version belonging to this Prism build.
         # In development, use the current Python interpreter. In a PyInstaller
         # build, invoke our own frozen executable's yt-dlp CLI entry point.
-        self.yt_dlp_command = ([sys.executable, '--yt-dlp-cli'] if getattr(sys, 'frozen', False)
-                               else [sys.executable, '-m', 'yt_dlp'])
+        self.yt_dlp_command = command_for_engine()
         self.yt_dlp_path = self.yt_dlp_command[0]
         self.gallery_dl_command = ([sys.executable, '--gallery-dl-cli'] if getattr(sys, 'frozen', False)
                                    else [sys.executable, '-m', 'gallery_dl'])
