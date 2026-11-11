@@ -259,7 +259,7 @@ class JobReceiver(QObject):
             owner._jobs.discard(self)
             self.deleteLater()
             if owner._closing and not owner._jobs:
-                QTimer.singleShot(0, QApplication.instance().quit)
+                QTimer.singleShot(50, owner._finish_shutdown)
 
     @Slot(object)
     def succeeded(self, result):
@@ -341,15 +341,24 @@ class Kapcatch(QMainWindow):
     def closeEvent(self, event):
         self.timer.stop()
         self._closing = True
-        if self._jobs:
-            # Hide immediately, but keep the GUI event loop and receiver QObjects
-            # alive until the last running job delivers its result. Otherwise
-            # Qt may destroy a pool or signal receiver on an active native thread.
+        if self._jobs or self.pool.activeThreadCount() or self.thumb_pool.activeThreadCount():
+            # Keep Qt event processing alive until the worker's native run()
+            # returns, not merely until the completion signal is emitted.
             event.ignore()
             self.hide()
             QApplication.instance().setQuitOnLastWindowClosed(False)
+            QTimer.singleShot(50, self._finish_shutdown)
         else:
             event.accept()
+
+    def _finish_shutdown(self):
+        if not self._closing:
+            return
+        if (self._jobs or self.pool.activeThreadCount()
+                or self.thumb_pool.activeThreadCount()):
+            QTimer.singleShot(50, self._finish_shutdown)
+            return
+        QApplication.instance().quit()
 
     def failure(self, message):
         self.status.setText('● İşlem hatası')
