@@ -395,6 +395,15 @@ class Kapcatch(QMainWindow):
         row.addWidget(self.quality, 1)
         row.addWidget(label('Biçim'))
         row.addWidget(self.format)
+        self.bitrate = QComboBox()
+        for value in (128, 192, 256, 320):
+            self.bitrate.addItem(f'{value} kb/sn', value)
+        self.bitrate.setCurrentIndex(1)
+        self.bitrate.setVisible(False)
+        self.bitrate_label = label('Ses kalitesi')
+        self.bitrate_label.setVisible(False)
+        row.addWidget(self.bitrate_label)
+        row.addWidget(self.bitrate)
         form.addLayout(row)
         row = QHBoxLayout()
         self.folder = QLineEdit(self.settings.get('output_dir') or str(Path.home() / 'Downloads'))
@@ -606,6 +615,9 @@ class Kapcatch(QMainWindow):
         self.download_btn.setEnabled(False)
 
     def update_download_state(self):
+        audio_selected = self.format.currentText() in ('mp3', 'm4a')
+        self.bitrate.setVisible(audio_selected)
+        self.bitrate_label.setVisible(audio_selected)
         is_image = bool(self.selected_media and self.selected_media.get('type') == 'image')
         ready = bool(self.format_url and self.url.text().strip() == self.format_url)
         audio = self.format.currentText() in ('mp3', 'm4a')
@@ -691,6 +703,7 @@ class Kapcatch(QMainWindow):
             'media_type': 'image' if image else ('audio' if output in ('mp3', 'm4a') else 'video'),
             'output_format': 'mp4' if image else output, 'output_dir': folder,
             'max_height': None if image or output in ('mp3', 'm4a') else quality,
+            'audio_bitrate': self.bitrate.currentData() if output in ('mp3', 'm4a') else None,
         }
         def complete(_):
             self.download_btn.setEnabled(True)
