@@ -3,6 +3,9 @@
 Bu sürüm GitHub'daki geliştirme dalında hazırlanmıştır. Windows kurulum EXE'si henüz derlenmemiş ve gerçek tarayıcı kabul testleri tamamlanmamıştır.
 
 - PySide6 tabanlı yeni Windows arayüzü ve açık/koyu tema
+- Ekran görüntüsü sonrası koyu tema etiketlerinin kontrastı düzeltildi; ana sayfa hızlı işlem kartları eklendi
+- Kaynak modunda doğru derlenmiş eklenti klasörü gösterilir; Native Messaging gerektiren işlemler kurulum yoksa pasif kalır
+- Medya listesi boşsa kaynak testindeki ayrı port ve kurulu eklenti arasındaki bağlantı sınırlaması açıklanır
 - Paketli motor korunarak, resmi yt-dlp.exe için SHA-256 doğrulamalı bağımsız güncelleme ve güvenli geri dönüş
 - Tarayıcıdan gerçek gönderi başlığının Native Messaging ve görev geçmişine taşınması
 - Actions kullanmadan `installer/test-windows.ps1` ile ayrı port/profilde kaynak modunda Windows testi
