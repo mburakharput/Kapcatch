@@ -34,7 +34,14 @@ function publishMedia() {
   lastSnapshot=signature;
   // Publish passive page metadata even if popup is closed. Do not download.
   void chrome.runtime.sendMessage({type:'PAGE_MEDIA_FOUND',payload:{
-    pageUrl:snapshot.pageUrl,pageTitle:snapshot.pageTitle,items:snapshot.items.slice(0,80),
+    pageUrl:snapshot.pageUrl,pageTitle:snapshot.pageTitle,
+    items:snapshot.items.slice(0,80).map(item=>({
+      id:String(item.id).slice(0,240), type:item.type,
+      url:String(item.url).slice(0,2048), pageUrl:String(item.pageUrl).slice(0,2048),
+      label:String(item.label || '').slice(0,240),
+      filename:String(item.filename || '').slice(0,240),
+      downloadable:item.downloadable,
+    })),
   }}).catch(()=>{ /* Browser background may be restarting. */ });
   for(const port of mediaPorts) {
     try {port.postMessage(snapshot);}
