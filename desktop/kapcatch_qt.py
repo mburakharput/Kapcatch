@@ -54,6 +54,29 @@ QProgressBar::chunk { background:#5779ff; border-radius:5px; }
 """
 
 
+LIGHT_STYLE = """
+QMainWindow, QWidget#root { background:#f6f8fc; color:#152238; }
+QWidget { font-family:"Segoe UI"; font-size:10pt; }
+QFrame#sidebar { background:#e8eef7; border-right:1px solid #cbd6e5; }
+QFrame#card { background:#ffffff; border:1px solid #d6e0ed; border-radius:14px; }
+QLabel#brand { font-size:23pt; font-weight:700; color:#172339; }
+QLabel#title { font-size:21pt; font-weight:700; color:#172339; }
+QLabel#section { font-size:13pt; font-weight:600; color:#172339; }
+QLabel#muted { color:#52617a; }
+QLineEdit,QComboBox,QListWidget { background:#fff; border:1px solid #cbd6e5;
+ border-radius:8px; padding:8px; color:#172339; selection-background-color:#4e71e9; }
+QPushButton { background:#e4ebf5; border:1px solid #cbd6e5; border-radius:9px;
+ color:#172339; padding:9px 12px; }
+QPushButton:hover { background:#d4e0f0; }
+QPushButton:disabled { color:#8a9aaf; background:#edf1f7; }
+QPushButton#primary { background:#4c6af3; color:#fff; font-weight:600; }
+QPushButton#nav { background:transparent; border:0; text-align:left; padding:13px; }
+QPushButton#nav:checked { background:#dce6fa; color:#16294e; }
+QProgressBar { border:0; border-radius:5px; background:#e5ecf5; height:8px; color:transparent; }
+QProgressBar::chunk { background:#5779ff; border-radius:5px; }
+"""
+
+
 def api(path: str, payload=None, timeout=12):
     if not path.startswith('/api/'):
         raise ValueError('Geçersiz API yolu')
@@ -217,7 +240,7 @@ class Kapcatch(QMainWindow):
         self.running = False
         self.motor_starting = False
         self._ui()
-        self.setStyleSheet(STYLE)
+        self.apply_theme()
         self.show_page(0)
         self.start_motor()
         self.timer = QTimer(self)
@@ -497,11 +520,28 @@ class Kapcatch(QMainWindow):
         frame, layout = card('Durum ve ayarlar')
         layout.addWidget(label('Motor: ' + str(MOTOR), 'muted'))
         layout.addWidget(label('Native host: ' + str(NATIVE), 'muted'))
+        theme_row = QHBoxLayout()
+        theme_row.addWidget(label('Görünüm'))
+        self.theme_choice = QComboBox()
+        self.theme_choice.addItems(['Koyu tema', 'Açık tema'])
+        self.theme_choice.setCurrentIndex(1 if self.settings.get('theme') == 'light' else 0)
+        self.theme_choice.currentIndexChanged.connect(self.set_theme)
+        theme_row.addWidget(self.theme_choice)
+        theme_row.addStretch()
+        layout.addLayout(theme_row)
         check = QPushButton('Motor bağlantısını kontrol et')
         check.clicked.connect(self.refresh)
         layout.addWidget(check, alignment=Qt.AlignmentFlag.AlignLeft)
         area.addWidget(frame)
         area.addStretch()
+
+    def apply_theme(self):
+        self.setStyleSheet(LIGHT_STYLE if self.settings.get('theme') == 'light' else STYLE)
+
+    def set_theme(self, index):
+        self.settings['theme'] = 'light' if index == 1 else 'dark'
+        settings_save(self.settings)
+        self.apply_theme()
 
     def invalidate_analysis(self):
         self.format_url = None
