@@ -16,6 +16,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
@@ -228,6 +229,10 @@ class Kapcatch(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle('Kapcatch — İndirme Merkezi')
+        brand_root = Path(getattr(sys, '_MEIPASS', ROOT))
+        icon_file = brand_root / 'branding' / 'kapcatch.png'
+        if icon_file.is_file():
+            self.setWindowIcon(QIcon(str(icon_file)))
         self.resize(1160, 755)
         self.setMinimumSize(860, 620)
         self.pool = QThreadPool.globalInstance()
