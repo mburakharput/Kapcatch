@@ -468,6 +468,9 @@ class Kapcatch(QMainWindow):
         buttons.addWidget(use)
         archive = QPushButton('Seçilen görselleri ZIP indir')
         archive.clicked.connect(self.download_image_zip)
+        if SOURCE_MODE and not NATIVE.is_file():
+            archive.setEnabled(False)
+            archive.setToolTip('ZIP indirmesi Native Host EXE oluşturulduktan sonra kullanılabilir')
         buttons.addWidget(archive)
         buttons.addStretch()
         layout.addLayout(buttons)
@@ -497,7 +500,11 @@ class Kapcatch(QMainWindow):
                 self.load_thumbnail(thumbnail)
                 count += 1
         if not self.media:
-            self.media_list.addItem('Henüz medya algılanmadı. Tarayıcıda desteklenen bir sayfayı açın.')
+            self.media_list.addItem(
+                'Henüz medya algılanmadı. '
+                + ('Kaynak testi ayrı port kullanıyor; tarayıcı eklentisiyle eşitleme için '
+                   'Native Host kurulumu gerekli.' if SOURCE_MODE else
+                   'Tarayıcı eklentisi bağlantısını kontrol edin.'))
 
     def load_thumbnail(self, url):
         if url in self.thumb_cache:
@@ -595,6 +602,9 @@ class Kapcatch(QMainWindow):
             entry.setPlaceholderText(name + ' eklenti kimliği (32 karakter)')
             button = QPushButton(name + ' bağla')
             button.clicked.connect(lambda _, n=name, e=entry: self.pair(n, e.text().strip()))
+            if SOURCE_MODE and not NATIVE.is_file():
+                button.setEnabled(False)
+                button.setToolTip('Önce Windows kurulumuyla Native Messaging bileşenini hazırlayın')
             open_button = QPushButton('Eklentileri aç')
             open_button.clicked.connect(lambda _, n=name: self.open_browser(n))
             row.addWidget(label(name))
