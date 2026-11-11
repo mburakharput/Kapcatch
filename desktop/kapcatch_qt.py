@@ -207,6 +207,7 @@ class Job(QRunnable):
 
 def label(value, name=None):
     result = QLabel(value)
+    result.setTextFormat(Qt.TextFormat.PlainText)
     result.setWordWrap(True)
     if name:
         result.setObjectName(name)
@@ -710,8 +711,20 @@ class Kapcatch(QMainWindow):
         self.work(lambda: browser_pair(name, extension_id), complete)
 
     def refresh(self):
-        self.work(lambda: api('/api/health'),
-                  lambda data: self.status.setText('● Motor bağlı · ' + str(data.get('version', ''))),
+        def check_health():
+            health = api('/api/health')
+            try:
+                api('/api/media')
+                health['media_sync'] = True
+            except Exception:
+                health['media_sync'] = False
+            return health
+        def show_health(data):
+            if not data.get('media_sync'):
+                self.status.setText('● Eski motor · medya eşitleme desteklenmiyor')
+            else:
+                self.status.setText('● Motor bağlı · ' + str(data.get('version', '')))
+        self.work(check_health, show_health,
                   lambda _: self.status.setText('● Motor bağlantısı yok'))
         def media_done(data):
             items = data.get('items', [])
