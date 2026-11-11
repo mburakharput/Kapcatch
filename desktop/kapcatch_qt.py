@@ -461,7 +461,8 @@ class Kapcatch(QMainWindow):
         for media in self.media:
             if allowed and media.get('type') != allowed:
                 continue
-            entry = QListWidgetItem()
+            entry = QListWidgetItem(str(media.get('title') or 'Medya')[:180])
+            entry.setToolTip(str(media.get('pageUrl') or media.get('url') or '')[:300])
             entry.setSizeHint(QSize(0, 92))
             entry.setData(Qt.ItemDataRole.UserRole, media)
             self.media_list.addItem(entry)
