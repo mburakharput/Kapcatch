@@ -26,6 +26,16 @@ import type {
 const storage = new StorageService();
 const downloadManager = new DownloadManager(storage);
 let previewTimer: ReturnType<typeof setInterval> | undefined;
+function sameOrigin(a: string, b: string): boolean {
+  try {
+    const first = new URL(a);
+    const second = new URL(b);
+    return first.protocol === 'https:' && first.origin === second.origin;
+  } catch {
+    return false;
+  }
+}
+
 let previewUpdating=false;
 const snapshotTimes = new Map<number, number>();
 
@@ -116,7 +126,7 @@ async function handleMessage(
         const snapshot = message.payload as {pageUrl?:string;pageTitle?:string;items?:unknown[]};
         if (!snapshot || !Array.isArray(snapshot.items) || snapshot.items.length > 80
             || typeof snapshot.pageUrl !== 'string'
-            || snapshot.pageUrl !== sender.tab.url)
+            || !sameOrigin(snapshot.pageUrl, sender.tab.url))
           throw new Error('Geçersiz sayfa medya paketi');
         const now = Date.now();
         if (now - (snapshotTimes.get(sender.tab.id) || 0) >= 1800) {
