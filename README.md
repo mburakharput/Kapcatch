@@ -1,5 +1,34 @@
 # Kapcatch
 
+## Kapcatch 0.4.0 RC1 — Kaynak doğrulaması (Actions kullanılmaz)
+
+0.4.0 geliştirmeleri `feature/kapcatch-04-integrated-media` dalında birleştirilmiştir.
+GitHub Actions otomatik tetikleyicisi kapalıdır. Sonraki doğrulama için
+`installer/verify-source.ps1` kullanılabilir. Bu betik **Windows EXE veya
+kurulum dosyası üretmez, GitHub'a yayın yapmaz**.
+
+PowerShell, proje kökünden:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\verify-source.ps1 -InstallDependencies
+```
+
+FFmpeg'in bulunmadığı geliştirme ortamında yalnızca dönüşüm dışındaki kaynak
+testleri istenirse `-SkipAudioConversion` kullanılabilir. Gerçek MP3/M4A
+kabulü için FFmpeg testleri zorunludur.
+
+0.4.0'da arayüzde medya/indirme kartları, kapak önizlemeleri, güvenli kurulum
+bileşen denetimi ve kullanıcı onayıyla yapılan SHA-256 doğrulamalı resmi sürüm
+yükseltme akışı bulunur. Güncelleme yalnızca herkese açık ve doğrulanabilir
+GitHub Releases yayını varsa sunulur; özel depo veya yayın yoksa hata açıklanır.
+Uygulama kendisini sessizce güncellemez. Bağımsız yt-dlp motor güncellemesi
+ise mevcut PyInstaller paket mimarisinde ayrı bir çalışma gerektirir.
+
+Canlı Chrome/Edge kurulumu, gerçek platform indirmeleri ve Windows
+EXE/installer kabulü henüz yapılmadığından RC1 kararlı sürüm değildir.
+`main` dalındaki 0.3.0 kararlı sürümü korunur.
+
+
 > **Geliştirme durumu (0.4.0 RC1):** `feature/kapcatch-04-integrated-media` dalındaki yeni masaüstü sürümü hazır kaynak adaydır. Windows EXE ve gerçek Chrome/Edge kabul testleri tamamlanana kadar 0.3.0 kararlı sürümü koruyun. Kurulabilir 0.4.0 dosyası yayımlanmış değildir.
 
 Yeni sürümde PySide6 masaüstü uygulaması, tarayıcıdaki medyaları kullanıcı onayı olmadan indirmeden listeleyen yerel eşitleme, doğrudan seçili görsel indirme, seçilen fotoğraflar için ZIP ve açık/koyu tema bulunmaktadır. Browser eklentisi yine ilk kurulumda tarayıcı güvenlik onayı gerektirir.
