@@ -1,0 +1,32 @@
+name: Kapcatch 0.4 source checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  source-checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: prism-extension/package-lock.json
+      - name: Python syntax and offline contracts
+        shell: pwsh
+        run: |
+          python -m py_compile desktop/kapcatch_qt.py prism-engine/api/server.py prism-engine/core/media_snapshot.py native-messaging/native_host.py
+          python -m unittest discover -s tests -p "test_*04_contract.py" -v
+          python -m unittest discover -s tests -p "test_media_snapshot.py" -v
+      - name: Extension typecheck and unit tests
+        working-directory: prism-extension
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
