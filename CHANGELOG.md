@@ -3,6 +3,8 @@
 Bu sürüm GitHub'daki geliştirme dalında hazırlanmıştır. Windows kurulum EXE'si henüz derlenmemiş ve gerçek tarayıcı kabul testleri tamamlanmamıştır.
 
 - PySide6 tabanlı yeni Windows arayüzü ve açık/koyu tema
+- Windows 0xC0000005 çökmesi için Qt işçi/sinyal ömrü, arayüz kapanışında havuz boşaltma ve yenileme çakışması korumaları
+- Kaynak testinde Python faulthandler tanılama ve Qt işçi kapanış stres regresyonu
 - Ekran görüntüsü sonrası koyu tema etiketlerinin kontrastı düzeltildi; ana sayfa hızlı işlem kartları eklendi
 - Kaynak modunda doğru derlenmiş eklenti klasörü gösterilir; Native Messaging gerektiren işlemler kurulum yoksa pasif kalır
 - Medya listesi boşsa kaynak testindeki ayrı port ve kurulu eklenti arasındaki bağlantı sınırlaması açıklanır
