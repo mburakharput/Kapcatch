@@ -242,10 +242,11 @@ class Job(QRunnable):
 class JobReceiver(QObject):
     """Deliver results through a QObject slot on the GUI thread."""
 
-    def __init__(self, owner, worker, done, failed):
+    def __init__(self, owner, worker, pool, done, failed):
         super().__init__(owner)
         self.owner = owner
         self.worker = worker
+        self.pool = pool
         self.done = done
         self.failed = failed
 
@@ -256,10 +257,19 @@ class JobReceiver(QObject):
             if not owner._closing:
                 callback(value)
         finally:
-            owner._jobs.discard(self)
-            self.deleteLater()
-            if owner._closing and not owner._jobs:
-                QTimer.singleShot(50, owner._finish_shutdown)
+            # Queued GUI delivery can overtake QRunnable.run() returning.
+            # Retain the Python QRunnable until the native pool is idle.
+            QTimer.singleShot(50, self._release_if_idle)
+
+    def _release_if_idle(self):
+        if self.pool.activeThreadCount():
+            QTimer.singleShot(50, self._release_if_idle)
+            return
+        self.owner._jobs.discard(self)
+        self.worker = None
+        self.deleteLater()
+        if self.owner._closing:
+            QTimer.singleShot(0, self.owner._finish_shutdown)
 
     @Slot(object)
     def succeeded(self, result):
@@ -332,11 +342,12 @@ class Kapcatch(QMainWindow):
         if self._closing:
             return
         job = Job(action)
-        receiver = JobReceiver(self, job, done, failed or self.failure)
+        selected_pool = pool or self.pool
+        receiver = JobReceiver(self, job, selected_pool, done, failed or self.failure)
         self._jobs.add(receiver)
         job.signals.result.connect(receiver.succeeded, Qt.ConnectionType.QueuedConnection)
         job.signals.error.connect(receiver.failed_with, Qt.ConnectionType.QueuedConnection)
-        (pool or self.pool).start(job)
+        selected_pool.start(job)
 
     def closeEvent(self, event):
         self.timer.stop()
