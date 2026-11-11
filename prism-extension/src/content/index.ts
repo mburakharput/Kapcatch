@@ -43,6 +43,7 @@ function publishMedia() {
       url:String(item.url).slice(0,2048), pageUrl:String(item.pageUrl).slice(0,2048),
       label:String(item.label || '').slice(0,240),
       filename:String(item.filename || '').slice(0,240),
+      thumbnailUrl: String(item.thumbnailUrl || '').slice(0,2048),
       downloadable:item.downloadable,
     })),
   }}).catch(()=>{ /* Browser background may be restarting. */ });
