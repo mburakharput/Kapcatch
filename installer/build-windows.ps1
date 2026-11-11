@@ -5,6 +5,13 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $engine = Join-Path $root 'prism-engine'
 $ext = Join-Path $root 'prism-extension'
 $target = Join-Path $root 'build-windows'
+# Fail before packaging if the complete local source regression is broken.
+# No cloud runner or GitHub Actions is required.
+$checkArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+               (Join-Path $root 'installer\verify-source.ps1'))
+if (!$UseInstalledDependencies) { $checkArgs += '-InstallDependencies' }
+& powershell.exe @checkArgs
+if ($LASTEXITCODE -ne 0) { throw 'Local source verification failed; Windows package aborted' }
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 foreach ($name in @('extension','motor')) {
  $item=Join-Path $target $name
