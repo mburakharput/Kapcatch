@@ -69,6 +69,27 @@ try {
   New-Item -ItemType Directory -Force -Path (Join-Path $target 'desktop') | Out-Null
   Copy-Item -LiteralPath (Join-Path (Get-Location) 'dist\Kapcatch.exe') -Destination (Join-Path $target 'desktop\Kapcatch.exe') -Force
 } finally { Pop-Location }
+# Record component hashes after all payloads exist; the desktop doctor uses
+# these for local installation consistency checks (not code-signature trust).
+$manifestFiles = [ordered]@{
+  'Kapcatch.exe' = (Join-Path $target 'desktop\Kapcatch.exe')
+  'prism-motor.exe' = (Join-Path $target 'motor\prism-motor.exe')
+  'prism-native-host.exe' = (Join-Path $target 'motor\prism-native-host.exe')
+  'ffmpeg.exe' = (Join-Path $target 'motor\ffmpeg.exe')
+  'ffprobe.exe' = (Join-Path $target 'motor\ffprobe.exe')
+  'deno.exe' = (Join-Path $target 'motor\deno.exe')
+  'extension/manifest.json' = (Join-Path $target 'extension\manifest.json')
+}
+$payloadHashes = [ordered]@{}
+foreach ($item in $manifestFiles.GetEnumerator()) {
+  if (!(Test-Path -LiteralPath $item.Value -PathType Leaf)) {
+    throw "Required build component missing: $($item.Key)"
+  }
+  $payloadHashes[$item.Key] = (Get-FileHash -LiteralPath $item.Value -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+$manifest = [ordered]@{ version='0.4.0-rc1'; files=$payloadHashes }
+$manifestPath = Join-Path $target 'motor\kapcatch-component-manifest.json'
+$manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding utf8
 Write-Host "Built outputs in $target" -ForegroundColor Green
 # Compile the release installer after all payload checks succeed.
 $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
