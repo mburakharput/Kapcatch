@@ -64,6 +64,16 @@ class MediaSnapshotTests(unittest.TestCase):
         self.store.update({"pageUrl": page, "items": []})
         self.assertEqual(self.store.list_items()["items"], [])
 
+    def test_cross_tab_duplicate_is_displayed_once(self):
+        media = [{"id": "post:123", "type": "video",
+                  "url": "https://x.com/user/status/123"}]
+        self.store.update({"pageUrl": "https://x.com/home", "items": media})
+        self.clock.now = 1
+        self.store.update({"pageUrl": "https://x.com/user/status/123", "items": media})
+        result = self.store.list_items()
+        self.assertEqual(result["pages"], 2)
+        self.assertEqual(len(result["items"]), 1)
+
     def test_ttl(self):
         self.store.update({"pageUrl": "https://x.com/home", "items": []})
         self.clock.now = 181
