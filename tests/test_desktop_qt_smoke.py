@@ -45,6 +45,21 @@ class DesktopSmokeTests(unittest.TestCase):
         self.assertEqual(self.window.media_list.count(), 1)
         self.assertEqual(self.window.media_list.item(0).data(256)["id"], "two")
 
+    def test_audio_bitrate_selection_is_explicit(self):
+        self.window.format.setCurrentText("mp3")
+        self.assertTrue(self.window.bitrate.isVisible() or not self.window.isVisible())
+        self.window.url.setText("https://x.com/user/status/123")
+        self.window.format_url = "https://x.com/user/status/123"
+        self.window.update_download_state()
+        self.assertTrue(self.window.download_btn.isEnabled())
+        self.window.bitrate.setCurrentIndex(3)
+        with patch.object(self.window, "work") as work, patch("kapcatch_qt.Path.is_dir", return_value=True):
+            self.window.download()
+            payload = work.call_args.args[0]
+            with patch("kapcatch_qt.api") as client:
+                payload()
+                self.assertEqual(client.call_args.args[1]["audio_bitrate"], 320)
+
     def test_image_selection_requires_explicit_download_button(self):
         item = {"id": "image-1", "type": "image", "title": "Görsel",
                 "url": "https://pbs.twimg.com/media/image.jpg",
