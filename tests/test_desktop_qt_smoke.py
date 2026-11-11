@@ -54,6 +54,19 @@ class DesktopSmokeTests(unittest.TestCase):
             "MEDYA İNDİRME MERKEZİ",
         )
 
+    def test_soft_dropdowns_are_consistent_across_pages_and_themes(self):
+        from kapcatch_qt import SoftComboBox, STYLE, LIGHT_STYLE
+        combos = (self.window.quality, self.window.format, self.window.bitrate,
+                  self.window.media_filter, self.window.theme_choice)
+        self.assertTrue(all(isinstance(combo, SoftComboBox) for combo in combos))
+        self.assertEqual(len(self.window.findChildren(SoftComboBox)), len(combos))
+        self.assertIn("QComboBox::down-arrow { image:none;", STYLE)
+        self.assertIn("QComboBox::down-arrow { image:none;", LIGHT_STYLE)
+        self.window.set_theme(0)
+        self.assertTrue(all(not combo.property("lightTheme") for combo in combos))
+        self.window.set_theme(1)
+        self.assertTrue(all(combo.property("lightTheme") for combo in combos))
+
     def test_media_view_filters_without_downloading(self):
         self.window.media = [
             {"id": "one", "title": "Video", "type": "video", "platform": "x.com"},
