@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, QSize
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, QSize, Slot
 from PySide6.QtGui import QIcon
 from media_cards import MediaCard, fetch_thumbnail, safe_thumbnail_url
 from verified_updates import check_update, stage_installer, verify_staged_installer
@@ -222,16 +222,52 @@ class Signals(QObject):
 
 
 class Job(QRunnable):
+    """A Python-owned worker; never auto-delete while a queued signal exists."""
+
     def __init__(self, action):
         super().__init__()
+        self.setAutoDelete(False)
         self.action = action
         self.signals = Signals()
 
     def run(self):
         try:
-            self.signals.result.emit(self.action())
+            result = self.action()
         except Exception as exc:
             self.signals.error.emit(str(exc))
+        else:
+            self.signals.result.emit(result)
+
+
+class JobReceiver(QObject):
+    """Deliver results through a QObject slot on the GUI thread."""
+
+    def __init__(self, owner, worker, done, failed):
+        super().__init__(owner)
+        self.owner = owner
+        self.worker = worker
+        self.done = done
+        self.failed = failed
+
+    def _deliver(self, callback, value):
+        owner = self.owner
+        # The signal's queued delivery has reached the GUI thread.
+        try:
+            if not owner._closing:
+                callback(value)
+        finally:
+            owner._jobs.discard(self)
+            self.deleteLater()
+            if owner._closing and not owner._jobs:
+                QTimer.singleShot(0, QApplication.instance().quit)
+
+    @Slot(object)
+    def succeeded(self, result):
+        self._deliver(self.done, result)
+
+    @Slot(str)
+    def failed_with(self, error):
+        self._deliver(self.failed, error)
 
 
 def label(value, name=None):
@@ -263,7 +299,10 @@ class Kapcatch(QMainWindow):
             self.setWindowIcon(QIcon(str(icon_file)))
         self.resize(1160, 755)
         self.setMinimumSize(860, 620)
-        self.pool = QThreadPool.globalInstance()
+        self.pool = QThreadPool(self)
+        self.pool.setMaxThreadCount(5)
+        self._jobs = set()
+        self._closing = False
         self.thumb_pool = QThreadPool(self)
         self.thumb_pool.setMaxThreadCount(3)
         self.thumb_cache = {}
@@ -289,11 +328,28 @@ class Kapcatch(QMainWindow):
         self.timer.start(4000)
         QTimer.singleShot(1200, self.refresh)
 
-    def work(self, action, done, failed=None):
+    def work(self, action, done, failed=None, *, pool=None):
+        if self._closing:
+            return
         job = Job(action)
-        job.signals.result.connect(done)
-        job.signals.error.connect(failed or self.failure)
-        self.pool.start(job)
+        receiver = JobReceiver(self, job, done, failed or self.failure)
+        self._jobs.add(receiver)
+        job.signals.result.connect(receiver.succeeded, Qt.ConnectionType.QueuedConnection)
+        job.signals.error.connect(receiver.failed_with, Qt.ConnectionType.QueuedConnection)
+        (pool or self.pool).start(job)
+
+    def closeEvent(self, event):
+        self.timer.stop()
+        self._closing = True
+        if self._jobs:
+            # Hide immediately, but keep the GUI event loop and receiver QObjects
+            # alive until the last running job delivers its result. Otherwise
+            # Qt may destroy a pool or signal receiver on an active native thread.
+            event.ignore()
+            self.hide()
+            QApplication.instance().setQuitOnLastWindowClosed(False)
+        else:
+            event.accept()
 
     def failure(self, message):
         self.status.setText('● İşlem hatası')
@@ -528,16 +584,14 @@ class Kapcatch(QMainWindow):
         if url in self.thumb_pending:
             return
         self.thumb_pending.add(url)
-        job = Job(lambda: fetch_thumbnail(url))
         def complete(data):
             self.thumb_pending.discard(url)
             if len(self.thumb_cache) >= 48:
                 self.thumb_cache.pop(next(iter(self.thumb_cache)))
             self.thumb_cache[url] = data
             self.apply_thumbnail_to_cards(url, data)
-        job.signals.result.connect(complete)
-        job.signals.error.connect(lambda _: self.thumb_pending.discard(url))
-        self.thumb_pool.start(job)
+        self.work(lambda: fetch_thumbnail(url), complete,
+                  lambda _: self.thumb_pending.discard(url), pool=self.thumb_pool)
 
     def apply_thumbnail_to_cards(self, url, data):
         for index in range(self.media_list.count()):
