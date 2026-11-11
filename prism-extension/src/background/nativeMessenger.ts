@@ -23,6 +23,11 @@ export class NativeMessenger {
     });
   }
 
+  publishMedia(snapshot: {items: unknown[]; pageUrl: string; pageTitle: string}) {
+    // Passive metadata only: this method does not issue a download command.
+    return this.send({type: 'media_snapshot', snapshot});
+  }
+
   health() { 
     return this.send({type:'health'}); 
   }
