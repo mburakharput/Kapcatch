@@ -211,6 +211,7 @@ class Kapcatch(QMainWindow):
         self.formats = []
         self.media = []
         self._media_signature = None
+        self._tasks_signature = None
         self.selected_media = None
         self.format_url = None
         self.running = False
@@ -449,6 +450,15 @@ class Kapcatch(QMainWindow):
         frame, layout = card('Tamamlanan ve başarısız görevler')
         self.history_list = QListWidget()
         layout.addWidget(self.history_list)
+        actions = QHBoxLayout()
+        retry = QPushButton('Seçili görevi yeniden dene')
+        retry.clicked.connect(self.retry_task)
+        actions.addWidget(retry)
+        open_folder = QPushButton('Kayıt klasörünü aç')
+        open_folder.clicked.connect(self.open_output_folder)
+        actions.addWidget(open_folder)
+        actions.addStretch()
+        layout.addLayout(actions)
         area.addWidget(frame)
 
     def make_browsers(self):
@@ -589,12 +599,41 @@ class Kapcatch(QMainWindow):
     def cancel(self):
         selected = self.active_list.currentItem()
         if selected:
-            task_id = selected.data(Qt.ItemDataRole.UserRole)
+            task = selected.data(Qt.ItemDataRole.UserRole) or {}
+            task_id = task.get('id')
             if task_id:
                 self.work(lambda: api('/api/task/' + task_id + '/cancel', {}), lambda _: self.refresh())
 
     def open_browser(self, name):
         self.work(lambda: open_browser_extensions(name), lambda _: None)
+
+    def retry_task(self):
+        selected = self.history_list.currentItem()
+        if selected is None:
+            return
+        task = selected.data(Qt.ItemDataRole.UserRole) or {}
+        if task.get('status') not in ('failed', 'cancelled'):
+            self.failure('Yalnızca başarısız veya iptal edilmiş görev yeniden başlatılabilir.')
+            return
+        task_id = task.get('id')
+        if task_id:
+            # Explicit click and consent; never an automatic retry.
+            self.work(lambda: api('/api/task/' + task_id + '/resume',
+                                  dict(user_confirmed=True)), lambda _: self.refresh())
+
+    def open_output_folder(self):
+        selected = self.history_list.currentItem()
+        if selected is None:
+            return
+        task = selected.data(Qt.ItemDataRole.UserRole) or {}
+        path = Path(str(task.get('output_file') or ''))
+        if not path.is_file():
+            self.failure('İndirilen dosya artık bulunmuyor.')
+            return
+        if sys.platform == 'win32':
+            os.startfile(str(path.parent))
+        else:
+            self.failure('Klasörü açma Windows üzerinde kullanılabilir.')
 
     def pair(self, name, extension_id):
         def complete(_):
@@ -620,6 +659,14 @@ class Kapcatch(QMainWindow):
         def tasks_done(tasks):
             if not isinstance(tasks, list):
                 return
+            signature = json.dumps(tasks, sort_keys=True, ensure_ascii=False)
+            if signature == self._tasks_signature:
+                return
+            self._tasks_signature = signature
+            old_active = self.active_list.currentItem()
+            old_history = self.history_list.currentItem()
+            active_id = (old_active.data(Qt.ItemDataRole.UserRole) or {}).get('id') if old_active else None
+            history_id = (old_history.data(Qt.ItemDataRole.UserRole) or {}).get('id') if old_history else None
             self.active_list.clear()
             self.history_list.clear()
             active = completed = failed = 0
@@ -627,17 +674,30 @@ class Kapcatch(QMainWindow):
             for task in tasks:
                 state = task.get('status')
                 percent = task.get('progress')
-                text_value = (f"{task.get('media_type','Medya')} · {state} · "
-                              f"{round(percent) if isinstance(percent,(int,float)) else 0}% · "
-                              f"{str(task.get('url',''))[:75]}")
+                pct = f"{round(percent)}%" if isinstance(percent, (int, float)) else "—"
+                speed = str(task.get('speed') or '')
+                eta = str(task.get('eta') or '')
+                size = ''
+                received = task.get('bytes_received')
+                total = task.get('total_bytes')
+                if isinstance(received, int) and received >= 0:
+                    size = f" · {received / 1048576:.1f} MiB"
+                    if isinstance(total, int) and total > 0:
+                        size += f" / {total / 1048576:.1f} MiB"
+                heading = str(task.get('url') or '')[:90]
+                text_value = f"{heading}\n{state} · {pct}{size} · {speed} {eta}".strip()
                 entry = QListWidgetItem(text_value)
-                entry.setData(Qt.ItemDataRole.UserRole, task.get('id'))
+                entry.setData(Qt.ItemDataRole.UserRole, task)
                 if state in ('completed', 'cancelled', 'failed'):
                     self.history_list.addItem(entry)
+                    if task.get('id') == history_id:
+                        self.history_list.setCurrentItem(entry)
                     completed += state == 'completed'
                     failed += state == 'failed'
                 else:
                     self.active_list.addItem(entry)
+                    if task.get('id') == active_id:
+                        self.active_list.setCurrentItem(entry)
                     active += 1
                     if isinstance(percent, (int, float)):
                         first_progress = int(percent)
