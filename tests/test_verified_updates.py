@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "desktop"))
 from verified_updates import (
-    UpdateError, check_update, safe_release_url, stage_installer, CheckedRedirects
+    UpdateError, check_update, safe_release_url, stage_installer, verify_staged_installer, CheckedRedirects
 )
 
 
@@ -89,6 +89,10 @@ class VerifiedReleaseTests(unittest.TestCase):
                        create=True):
                 path = stage_installer(update, root, opener=Opener(payload))
             self.assertEqual(path.read_bytes(), payload)
+            verify_staged_installer(path, update)
+            path.write_bytes(b"tampered data")
+            with self.assertRaises(UpdateError):
+                verify_staged_installer(path, update)
             self.assertEqual(len(list(pathlib.Path(root).glob("*.part"))), 0)
 
     def test_failed_checksum_leaves_no_installable_file(self):
