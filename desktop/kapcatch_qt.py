@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, QSize
 from PySide6.QtGui import QIcon
 from media_cards import MediaCard, fetch_thumbnail, safe_thumbnail_url
+from verified_updates import check_update, stage_installer
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
@@ -262,6 +263,8 @@ class Kapcatch(QMainWindow):
         self.format_url = None
         self.running = False
         self.motor_starting = False
+        self.available_update = None
+        self.staged_installer = None
         self._ui()
         self.apply_theme()
         self.show_page(0)
@@ -599,6 +602,24 @@ class Kapcatch(QMainWindow):
         check = QPushButton('Motor bağlantısını kontrol et')
         check.clicked.connect(self.refresh)
         layout.addWidget(check, alignment=Qt.AlignmentFlag.AlignLeft)
+        repair = QPushButton('Kurulum bileşenlerini kontrol et / onar')
+        repair.clicked.connect(self.repair_installation)
+        layout.addWidget(repair, alignment=Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(label('Güncellemeler sadece resmi GitHub sürümlerinden, '
+                               'dosya boyutu ve SHA-256 doğrulanarak hazırlanır. '
+                               'İndirme veya kurulum izinsiz başlamaz.', 'muted'))
+        self.update_status = label('Güncelleme denetlenmedi.', 'muted')
+        layout.addWidget(self.update_status)
+        update_buttons = QHBoxLayout()
+        self.update_check_btn = QPushButton('Yeni sürümü kontrol et')
+        self.update_check_btn.clicked.connect(self.check_release)
+        self.update_install_btn = QPushButton('Güncellemeyi hazırla')
+        self.update_install_btn.setEnabled(False)
+        self.update_install_btn.clicked.connect(self.prepare_release)
+        update_buttons.addWidget(self.update_check_btn)
+        update_buttons.addWidget(self.update_install_btn)
+        update_buttons.addStretch()
+        layout.addLayout(update_buttons)
         area.addWidget(frame)
         area.addStretch()
 
@@ -609,6 +630,101 @@ class Kapcatch(QMainWindow):
         self.settings['theme'] = 'light' if index == 1 else 'dark'
         settings_save(self.settings)
         self.apply_theme()
+
+    def repair_installation(self):
+        def inspect():
+            missing = [str(file) for file in (MOTOR, NATIVE)
+                       if not file.is_file()]
+            if not EXTENSION.is_dir() or not (EXTENSION / 'manifest.json').is_file():
+                missing.append(str(EXTENSION / 'manifest.json'))
+            for name in ('ffmpeg.exe', 'ffprobe.exe', 'deno.exe'):
+                if not (ROOT / name).is_file():
+                    missing.append(str(ROOT / name))
+            if missing:
+                raise RuntimeError('Kurulumda eksik bileşenler var:\\n' + '\\n'.join(missing)
+                                   + '\\nKurulum paketinin onarılması gerekiyor.')
+            paired = []
+            for browser in ('Chrome', 'Edge'):
+                extension_id = str(self.settings.get(browser.lower() + '_id') or '')
+                if EXT_ID.fullmatch(extension_id):
+                    browser_pair(browser, extension_id)
+                    paired.append(browser)
+            return paired
+        def done(paired):
+            QMessageBox.information(self, 'Kapcatch',
+                'Dosyalar kontrol edildi. Tarayıcı eşleştirmeleri: '
+                + (', '.join(paired) if paired else 'Henüz kaydedilmedi'))
+        self.work(inspect, done)
+
+    def check_release(self):
+        self.update_check_btn.setEnabled(False)
+        self.update_install_btn.setEnabled(False)
+        self.update_status.setText('Resmî sürüm kontrol ediliyor...')
+        def done(release):
+            self.update_check_btn.setEnabled(True)
+            self.available_update = release if release.get('update_available') else None
+            self.update_install_btn.setEnabled(self.available_update is not None)
+            if self.available_update:
+                self.update_status.setText('Yeni sürüm: ' + str(release['latest']))
+            else:
+                self.update_status.setText('Güncel sürüm: ' + str(release.get('current', '0.4.0')))
+        def failed(error):
+            self.update_check_btn.setEnabled(True)
+            self.update_status.setText('Güncelleme denetlenemedi: ' + error)
+        self.work(lambda: check_update('0.4.0'), done, failed)
+
+    def prepare_release(self):
+        update = self.available_update
+        if update is None:
+            return
+        answer = QMessageBox.question(
+            self, 'Kapcatch güncelleme',
+            f"Kapcatch {update['latest']} kurulum dosyası doğrulanarak indirilsin mi? "
+            "Kurulum ayrıca onaylanacak.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.update_install_btn.setEnabled(False)
+        self.update_status.setText('SHA-256 doğrulamalı kurulum paketi hazırlanıyor...')
+        target = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Kapcatch' / 'updates'
+        def download_checked():
+            tasks = api('/api/tasks')
+            if any(task.get('status') in ('pending', 'downloading', 'processing')
+                   for task in tasks):
+                raise RuntimeError('Aktif indirmeler bitmeden güncelleme yapılamaz.')
+            return stage_installer(update, target)
+        def done(path):
+            self.staged_installer = path
+            self.update_install_btn.setEnabled(True)
+            self.update_status.setText('Kurulum paketi doğrulandı: ' + path.name)
+            answer = QMessageBox.question(
+                self, 'Doğrulanan güncelleme hazır',
+                'SHA-256 doğrulandı. Şimdi Windows kurulumunu başlatmak istiyor musun? '
+                'Kapcatch kurulum sırasında kapanabilir.',
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            self.work(lambda: api('/api/update/prepare', {}),
+                      lambda _: self.launch_verified_installer(path))
+        def failed(error):
+            self.update_install_btn.setEnabled(True)
+            self.update_status.setText('Güncelleme hazırlanamadı: ' + error)
+        self.work(download_checked, done, failed)
+
+    def launch_verified_installer(self, path):
+        try:
+            subprocess.Popen([str(path)], cwd=str(path.parent),
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except OSError as error:
+            self.work(lambda: api('/api/update/abort', {}), lambda _: None,
+                      lambda _: None)
+            self.failure('Windows kurucusu başlatılamadı: ' + str(error))
+            return
+        self.close()
 
     def invalidate_analysis(self):
         self.format_url = None
