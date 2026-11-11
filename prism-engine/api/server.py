@@ -33,6 +33,7 @@ class DownloadRequest(BaseModel):
     """Download başlatma isteği (eklentiden gelir)"""
     user_confirmed: bool = False
     url: str
+    title: Optional[str] = None
     media_type: str  # 'video', 'audio', 'image', 'carousel'
     format_spec: Optional[str] = None  # yt-dlp format (e.g., '22', 'best[ext=mp4]')
     output_dir: Optional[str] = None
@@ -47,6 +48,7 @@ class TaskResponse(BaseModel):
     id: str
     user_confirmed: bool = False
     url: str
+    title: Optional[str] = None
     media_type: str
     output_dir: Optional[str] = None
     format_spec: Optional[str] = None
@@ -204,6 +206,7 @@ def create_app(task_manager: TaskManager) -> FastAPI:
                 output_format=req.output_format,
                 max_height=req.max_height,
                 audio_bitrate=req.audio_bitrate,
+                title=req.title,
             )
             
             logger.info(f'✅ Task oluşturuldu: {task.id}')
@@ -257,6 +260,7 @@ def create_app(task_manager: TaskManager) -> FastAPI:
         return TaskResponse(
             id=task.id,
             url=task.url,
+            title=task.title,
             media_type=task.media_type,
             output_dir=task.output_dir,
             format_spec=task.format_spec,
@@ -338,6 +342,7 @@ def create_app(task_manager: TaskManager) -> FastAPI:
             result.append(TaskResponse(
                 id=task_dict['id'],
                 url=task_dict['url'],
+                title=task_dict.get('title'),
                 media_type=task_dict['media_type'],
                 output_dir=task_dict.get('output_dir'),
                 format_spec=task_dict.get('format_spec'),
