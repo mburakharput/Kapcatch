@@ -154,6 +154,7 @@ class Kapcatch(QMainWindow):
         self.settings = settings_read()
         self.formats = []
         self.media = []
+        self._media_signature = None
         self.selected_media = None
         self.format_url = None
         self.running = False
@@ -313,7 +314,16 @@ class Kapcatch(QMainWindow):
         frame, layout = card('Tarayıcılarda algılanan medyalar')
         layout.addWidget(label('Açık X, YouTube ve diğer desteklenen sayfalardaki medya burada görünür. '
                                'Liste otomatik güncellenir; algılama indirme başlatmaz.', 'muted'))
+        filter_row = QHBoxLayout()
+        filter_row.addWidget(label('İçerik türü'))
+        self.media_filter = QComboBox()
+        self.media_filter.addItems(['Tümü', 'Videolar', 'Görseller', 'Sesler'])
+        self.media_filter.currentIndexChanged.connect(self.draw_media)
+        filter_row.addWidget(self.media_filter)
+        filter_row.addStretch()
+        layout.addLayout(filter_row)
         self.media_list = QListWidget()
+        self.media_list.setSpacing(6)
         self.media_list.itemDoubleClicked.connect(lambda _: self.use_media())
         layout.addWidget(self.media_list)
         buttons = QHBoxLayout()
@@ -323,6 +333,24 @@ class Kapcatch(QMainWindow):
         buttons.addStretch()
         layout.addLayout(buttons)
         area.addWidget(frame)
+
+    def draw_media(self):
+        selected = self.media_list.currentItem()
+        selected_id = (selected.data(Qt.ItemDataRole.UserRole) or {}).get('id') if selected else None
+        self.media_list.clear()
+        category = self.media_filter.currentIndex()
+        allowed = {0: None, 1: 'video', 2: 'image', 3: 'audio'}[category]
+        for item in self.media:
+            if allowed and item.get('type') != allowed:
+                continue
+            title = str(item.get('title') or 'Medya').strip()[:120]
+            kind = {'video': 'Video', 'image': 'Görsel', 'audio': 'Ses'}.get(item.get('type'), 'Medya')
+            site = str(item.get('platform') or '')
+            line = QListWidgetItem(f"  {kind}  •  {site}\n  {title}")
+            line.setData(Qt.ItemDataRole.UserRole, item)
+            self.media_list.addItem(line)
+            if selected_id == item.get('id'):
+                self.media_list.setCurrentItem(line)
 
     def make_downloads(self):
         area = self.page()
@@ -485,16 +513,13 @@ class Kapcatch(QMainWindow):
                   lambda data: self.status.setText('● Motor bağlı · ' + str(data.get('version', ''))),
                   lambda _: self.status.setText('● Motor bağlantısı yok'))
         def media_done(data):
-            previous = self.media_list.currentItem()
-            previous_id = (previous.data(Qt.ItemDataRole.UserRole) or {}).get('id') if previous else None
-            self.media_list.clear()
-            for item in data.get('items', []):
-                title = item.get('title') or 'Medya'
-                entry = QListWidgetItem(f"{title[:110]}  · {item.get('type','')} · {item.get('platform','')}")
-                entry.setData(Qt.ItemDataRole.UserRole, item)
-                self.media_list.addItem(entry)
-                if previous_id == item.get('id'):
-                    self.media_list.setCurrentItem(entry)
+            items = data.get('items', [])
+            signature = json.dumps(items, sort_keys=True, ensure_ascii=False)
+            if signature == self._media_signature:
+                return
+            self._media_signature = signature
+            self.media = items
+            self.draw_media()
         self.work(lambda: api('/api/media'), media_done, lambda _: None)
 
         def tasks_done(tasks):
