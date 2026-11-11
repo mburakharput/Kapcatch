@@ -47,7 +47,8 @@ try {
     'test_task_cards_04.py',
     'test_yt_dlp_sidecar.py',
     'test_engine_updates.py',
-    'test_task_title_contract.py'
+    'test_task_title_contract.py',
+    'test_qt_worker_shutdown.py'
   )
   foreach ($name in $rootPatterns) {
     if (!(Test-Path -LiteralPath (Join-Path $root "tests\$name"))) {
