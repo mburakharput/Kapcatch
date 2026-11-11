@@ -62,6 +62,7 @@ class VerifiedReleaseTests(unittest.TestCase):
     def test_only_newer_stable_release_is_available(self):
         release = fixture_release()
         self.assertTrue(check_update("0.4.0", release)["update_available"])
+        self.assertTrue(check_update("0.5.0-rc1", release)["update_available"])
         self.assertFalse(check_update("0.5.0", release)["update_available"])
         with self.assertRaises(UpdateError):
             check_update("0.4.0", dict(release, prerelease=True))
