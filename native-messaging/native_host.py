@@ -83,7 +83,8 @@ def dispatch(msg):
             return {**health, 'bridge_protocol_version': BRIDGE_PROTOCOL_VERSION, 'supports_formats': True, 'supports_media_snapshots': True}
         return health
     if kind == 'bridge_info':
-        return {'bridge_protocol_version': BRIDGE_PROTOCOL_VERSION, 'supports_formats': True}
+        return {'bridge_protocol_version': BRIDGE_PROTOCOL_VERSION, 'supports_formats': True,
+                'supports_media_snapshots': True}
     if kind == 'media_snapshot':
         snapshot = msg.get('snapshot')
         if not isinstance(snapshot, dict):
