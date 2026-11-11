@@ -121,6 +121,27 @@ def check_update(current_version: str, release_data: dict | None = None) -> dict
     raise UpdateError("Doğrulanabilir Windows kurulum dosyası bulunamadı")
 
 
+def verify_staged_installer(path: str | Path, update: dict) -> None:
+    """Recheck the staged EXE immediately before Windows starts the installer."""
+    file = Path(path)
+    if file.name != update.get("filename") or not file.is_file() or file.is_symlink():
+        raise UpdateError("Kurulum dosyası bulunamadı veya güvenli değil")
+    expected = update.get("sha256")
+    size = update.get("size")
+    if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
+        raise UpdateError("Geçersiz kurulum SHA-256 kaydı")
+    if not isinstance(size, int) or isinstance(size, bool) or not 0 < size <= MAX_INSTALLER_BYTES:
+        raise UpdateError("Geçersiz kurulum boyutu")
+    if file.stat().st_size != size:
+        raise UpdateError("Kurulum dosyasının boyutu değişmiş")
+    digest = hashlib.sha256()
+    with file.open("rb") as handle:
+        while block := handle.read(1024 * 1024):
+            digest.update(block)
+    if digest.hexdigest() != expected:
+        raise UpdateError("Kurulum dosyası doğrulamadan sonra değişmiş")
+
+
 def stage_installer(update: dict, directory: str | Path, opener=None) -> Path:
     """Atomically stage a hash-verified official installer without executing it."""
     if not update.get("update_available") or not official_installer_url(update.get("url")):
