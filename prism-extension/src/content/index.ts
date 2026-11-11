@@ -19,6 +19,7 @@ let pendingScan=false;
 let scanTimer: ReturnType<typeof setTimeout> | undefined;
 const mediaPorts=new Set<chrome.runtime.Port>();
 let lastSnapshot='';
+let lastPublishedAt=0;
 
 function scheduleScan() {
   if(scanTimer)return;
@@ -30,8 +31,10 @@ function publishMedia() {
   const signature=JSON.stringify({
     ...snapshot,items:snapshot.items.map(({detectedAt,...item})=>item),
   });
-  if(signature===lastSnapshot)return;
+  // Refresh unchanged pages periodically so the desktop list does not expire.
+  if(signature===lastSnapshot && Date.now()-lastPublishedAt<45000)return;
   lastSnapshot=signature;
+  lastPublishedAt=Date.now();
   // Publish passive page metadata even if popup is closed. Do not download.
   void chrome.runtime.sendMessage({type:'PAGE_MEDIA_FOUND',payload:{
     pageUrl:snapshot.pageUrl,pageTitle:snapshot.pageTitle,
@@ -154,3 +157,6 @@ mutationObserver.observe(document.body, {
   attributeFilter: ['src', 'data-src', 'srcset', 'href', 'poster', 'title'],
   characterData: true,
 });
+
+// Keep an open but idle tab visible in the desktop media list.
+setInterval(scheduleScan, 45000);
