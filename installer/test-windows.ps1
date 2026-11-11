@@ -36,9 +36,12 @@ try {
     }
 
     $engineScript = Join-Path $root 'prism-engine\main.py'
+    $engineOut = Join-Path $env:KLIPIVO_HOME 'engine-stdout.log'
+    $engineErr = Join-Path $env:KLIPIVO_HOME 'engine-stderr.log'
     $engineProcess = Start-Process -FilePath $python -ArgumentList @(
         ('"' + $engineScript + '"'), '--host', '127.0.0.1', '--port', "$Port"
-    ) -WorkingDirectory (Join-Path $root 'prism-engine') -PassThru -WindowStyle Hidden
+    ) -WorkingDirectory (Join-Path $root 'prism-engine') -PassThru -WindowStyle Hidden `
+      -RedirectStandardOutput $engineOut -RedirectStandardError $engineErr
     for ($attempt = 0; $attempt -lt 50; $attempt++) {
         if ($engineProcess.HasExited) { throw 'Engine exited before health check succeeded' }
         try {
@@ -48,7 +51,7 @@ try {
             Start-Sleep -Milliseconds 300
         }
     }
-    if (!$ready) { throw 'Engine health endpoint did not become ready' }
+    if (!$ready) { throw "Engine health endpoint did not become ready. Read $engineErr" }
     Write-Host "Motor ready at http://127.0.0.1:$Port" -ForegroundColor Green
     Write-Host 'Opening Kapcatch PySide6 in source mode. Close the window to stop the test engine.' -ForegroundColor Cyan
     & $python (Join-Path $root 'desktop\kapcatch_qt.py')
