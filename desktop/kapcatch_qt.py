@@ -25,7 +25,7 @@ from engine_updates import check_yt_dlp_release, install_yt_dlp_sidecar, remove_
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-    QPushButton, QStackedWidget, QVBoxLayout, QWidget, QProgressBar, QSpinBox,
+    QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget, QProgressBar, QSpinBox,
 )
 
 ROOT = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent.parent
@@ -353,7 +353,7 @@ class Kapcatch(QMainWindow):
         if icon_file.is_file():
             self.setWindowIcon(QIcon(str(icon_file)))
         self.resize(1160, 755)
-        self.setMinimumSize(860, 620)
+        self.setMinimumSize(800, 600)
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(5)
         self._jobs = set()
@@ -452,6 +452,7 @@ class Kapcatch(QMainWindow):
         horizontal.setSpacing(0)
         sidebar = QFrame()
         sidebar.setObjectName('sidebar')
+        self.sidebar = sidebar
         sidebar.setFixedWidth(238)
         nav = QVBoxLayout(sidebar)
         nav.setContentsMargins(16, 24, 16, 18)
@@ -524,12 +525,25 @@ class Kapcatch(QMainWindow):
         self.make_settings()
 
     def page(self):
+        """Each page scrolls vertically at 800×600 rather than clipping controls."""
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         widget = QWidget()
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(15)
-        self.stack.addWidget(widget)
+        scroll.setWidget(widget)
+        self.stack.addWidget(scroll)
         return layout
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # At 800 px the navigation consumes less width without removing menus.
+        if hasattr(self, 'sidebar'):
+            self.sidebar.setFixedWidth(188 if self.width() < 960 else 238)
 
     def show_page(self, index):
         self.stack.setCurrentIndex(index)
