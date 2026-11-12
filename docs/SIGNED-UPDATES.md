@@ -71,6 +71,9 @@ sürümüyle `release-config.json` sürümü aynı olmalıdır.
 alanlarını `update-channel.json` olarak EXE'ye gömer.
 Açık anahtar boşsa **yerel kaynak testleri geçebilir**, ancak
 imzalı GitHub güncelleme işlemleri bilinçli şekilde reddedilir.
+Windows paketleme varsayılan olarak açık anahtar eksikliğinde durur.
+**Yalnızca yerel deneme için** `build-windows.ps1 -AllowUnsignedLocalBuild`
+kullanılabilir; bu paket uygulama içi güncellemeye uygun değildir.
 **Boş açık anahtarlı EXE'yi kararlı sürüm olarak yayımlama.**
 
 ```powershell
@@ -94,6 +97,9 @@ onayı** → yayın. Kapcatch için ayrı yayımlayıcı, GitHub Actions veya
 - EXE'nin bir baytı değişince SHA-256 hatası verilmeli.
 - PackPilot'ın **gerçek** manifesti ve `.sig` dosyası
   uygulamanın gömülü anahtarıyla doğrulanmalı.
+- İmzalama sonrasında ek bağımsız kabul:
+  `python installer/verify_packpilot_release.py --manifest Kapcatch-manifest.json --signature Kapcatch-manifest.json.sig --setup Kapcatch-Setup-x64.exe --config release-config.json`
+  (gerçek EXE adı manifestteki `name` ile aynı olmalı).
 - Windows'ta ilk kurulum, aynı paketle yerinde kurulum,
   aktif indirme engeli, kilitli DLL, iptal, sağlık kontrolü,
   geri alma ve Chrome/Edge bağlantıları ayrıca denenmeli.
