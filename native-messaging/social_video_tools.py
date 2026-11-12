@@ -42,6 +42,11 @@ def ytdlp_command() -> list[str]:
     packaged = ROOT / "prism-motor.exe"
     if packaged.is_file():
         return [str(packaged), "--yt-dlp-cli"]
+    if getattr(sys, "frozen", False):
+        # A packaged native host is not Python; invoking it as
+        # "native-host.exe -m yt_dlp" silently fails.
+        raise RuntimeError("Video çıkarma motoru eksik: prism-motor.exe bulunamadı. "
+                           "Native Host v7 ve motorun birlikte kurulduğunu doğrulayın.")
     return [sys.executable, "-m", "yt_dlp"]
 
 
