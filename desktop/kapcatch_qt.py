@@ -20,6 +20,7 @@ from PySide6.QtGui import QIcon, QPixmap, QPainter, QPen, QColor
 from media_cards import MediaCard, fetch_thumbnail, safe_thumbnail_url
 from verified_updates import (check_update, stage_installer, verify_staged_installer,
                               verify_publisher_signature)
+from app_version import installed_version
 from task_cards import TaskCard
 from installation_doctor import installation_report
 from engine_updates import check_yt_dlp_release, install_yt_dlp_sidecar, remove_yt_dlp_sidecar
@@ -1065,7 +1066,7 @@ class Kapcatch(QMainWindow):
         def failed(error):
             self.update_check_btn.setEnabled(True)
             self.update_status.setText('Güncelleme denetlenemedi: ' + error)
-        self.work(lambda: check_update('0.4.0-rc1'), done, failed)
+        self.work(lambda: check_update(installed_version()), done, failed)
 
     def prepare_release(self):
         update = self.available_update
