@@ -2,15 +2,19 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import pathlib
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "desktop"))
+from app_version import installed_version
 from verified_updates import (
-    UpdateError, check_update, safe_release_url, stage_installer, verify_staged_installer, CheckedRedirects
+    UpdateError, check_update, safe_release_url, stage_installer, verify_staged_installer,
+    verify_publisher_signature, CheckedRedirects
 )
 
 
@@ -102,6 +106,40 @@ class VerifiedReleaseTests(unittest.TestCase):
             with self.assertRaises(UpdateError):
                 stage_installer(update, root, opener=Opener(b"mismatch"))
             self.assertEqual(list(pathlib.Path(root).iterdir()), [])
+
+    def test_embedded_version_is_used_and_bad_metadata_falls_back(self):
+        with tempfile.TemporaryDirectory() as root:
+            file=pathlib.Path(root)/"app-version.json"
+            file.write_text('{"version":"0.7.1"}',encoding="utf-8")
+            self.assertEqual(installed_version(file),"0.7.1")
+            self.assertFalse(check_update(installed_version(file),fixture_release())["update_available"])
+            file.write_text('{"version":"invalid"}',encoding="utf-8")
+            self.assertEqual(installed_version(file),"0.4.0-rc1")
+
+    def test_authenticode_requires_valid_signature_from_pinned_publisher(self):
+        pin="0123456789abcdef0123456789abcdef01234567"
+        stranger="ffffffffffffffffffffffffffffffffffffffff"
+        with tempfile.TemporaryDirectory() as root:
+            file=pathlib.Path(root)/"trusted-update-signers.json"
+            setup=pathlib.Path(root)/"Kapcatch-Setup-0.5.0.exe"
+            setup.write_bytes(b"fake payload - never execute")
+            def mock_run(status,thumb):
+                return lambda *args,**kwargs: SimpleNamespace(
+                    returncode=0,stdout=json.dumps({
+                        "status":status,"thumbprint":thumb}))
+            with patch('verified_updates.sys.platform','win32'):
+                file.write_text('{"sha1Thumbprints":[]}',encoding='utf-8')
+                with self.assertRaisesRegex(UpdateError,'sertifikası tanımlı değil'):
+                    verify_publisher_signature(setup,pin_file=file,runner=mock_run('Valid',pin))
+                file.write_text(json.dumps({"sha1Thumbprints":[pin]}),encoding='utf-8')
+                self.assertEqual(verify_publisher_signature(
+                    setup,pin_file=file,runner=mock_run('Valid',pin)),pin.upper())
+                with self.assertRaisesRegex(UpdateError,'geçersiz veya eksik'):
+                    verify_publisher_signature(
+                        setup,pin_file=file,runner=mock_run('NotSigned',pin))
+                with self.assertRaisesRegex(UpdateError,'güvenilen Kapcatch yayıncısıyla'):
+                    verify_publisher_signature(
+                        setup,pin_file=file,runner=mock_run('Valid',stranger))
 
     def test_redirect_restricts_hosts(self):
         handler = CheckedRedirects()
