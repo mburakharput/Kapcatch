@@ -8,6 +8,22 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Push-Location $root
 try {
+  # Check every PackPilot/installer PowerShell script for syntax before
+  # building anything; catches duplicate pasted blocks and stray tokens.
+  $powerShellScripts = @(
+    Get-ChildItem -Path (Join-Path $root 'installer') -Filter '*.ps1' -File
+    Get-ChildItem -Path (Join-Path $root 'native-messaging') -Filter '*.ps1' -File
+  )
+  foreach ($sourceScript in $powerShellScripts) {
+    $tokens=$null
+    $parseErrors=$null
+    [System.Management.Automation.Language.Parser]::ParseFile(
+        $sourceScript.FullName,[ref]$tokens,[ref]$parseErrors) | Out-Null
+    if ($parseErrors.Count -gt 0) {
+      throw ("PowerShell syntax failed: " + $sourceScript.Name + " - " +
+             ($parseErrors | ForEach-Object { $_.Message }) -join '; ')
+    }
+  }
   if ($InstallDependencies) {
     python -m pip install -r .\prism-engine\requirements.txt "PySide6>=6.8,<7"
     if ($LASTEXITCODE -ne 0) { throw 'Python dependencies installation failed' }
