@@ -74,8 +74,13 @@ export function applyVideoControl(command: VideoControlCommand) {
 export function tickVideoLoop() {
   if (!loop) return;
   if (!document.contains(loop.element)) {loop = null;return;}
-  if (loop.element.currentTime >= loop.end || loop.element.currentTime < loop.start-.5) {
-    loop.element.currentTime = loop.start;
+  try {
+    if (loop.element.currentTime >= loop.end || loop.element.currentTime < loop.start-.5) {
+      loop.element.currentTime = loop.start;
+    }
+  } catch {
+    // A protected player or detached media element may reject seeking.
+    loop = null;
   }
 }
 
