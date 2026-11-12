@@ -23,6 +23,11 @@ class InstallerPipelineContract(unittest.TestCase):
         self.assertIn('Get-FileHash',check)
         self.assertIn('/api/health',check)
         self.assertIn('127.0.0.1',check)
+        # The health-test motor must never load the real user's queue.
+        self.assertIn('kapcatch-install-health-',check)
+        self.assertIn('$env:KLIPIVO_HOME=$isolatedHome',check)
+        self.assertIn("Join-Path $isolatedHome 'engine-token'",check)
+        self.assertIn('$env:KLIPIVO_HOME=$previousHome',check)
         self.assertIn("RaiseException(",setup)
         self.assertIn("VerifyArgs",setup)
 
