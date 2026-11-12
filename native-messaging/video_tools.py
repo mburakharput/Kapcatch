@@ -9,10 +9,11 @@ import math
 import os
 import re
 import subprocess
+import sys
 import uuid
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 ALLOWED_EXTENSIONS = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v"}
 MAX_DURATION = 30.0
 MAX_FILE_BYTES = 8 * 1024 * 1024 * 1024
@@ -98,7 +99,7 @@ def process_video(message: dict, *, choose_file=None, runner=None, binary=None):
         raise ValueError("Desteklenen yerel video dosyası seçilmeli")
     if not 0 < source.stat().st_size <= MAX_FILE_BYTES:
         raise ValueError("Video dosyası boyut sınırını aşıyor")
-    ffmpeg = Path(binary) if binary else Path(__file__).resolve().parent / "ffmpeg.exe"
+    ffmpeg = Path(binary) if binary else ROOT / "ffmpeg.exe"
     if not ffmpeg.is_file():
         # During development the EXE may be available in the user's PATH.
         import shutil
