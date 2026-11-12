@@ -8,6 +8,7 @@
  * - "health": Motor sağlık durumu
  */
 import type { StartDownloadPayload } from '../shared/types';
+import bridgeContract from '../../../protocol/bridge-contract.json';
 
 export type HostReply = {ok:boolean; data?: any; error?:string};
 
@@ -72,10 +73,12 @@ export class NativeMessenger {
       capabilities=await this.send({type:'bridge_info'});
     } catch(error) {
       const message=error instanceof Error?error.message:String(error);
-      throw new Error('GIF/MP4 için Kapcatch yerel bağlantısı kullanılamıyor. ' +
-        'Native Host v7 kurulu ve tarayıcıya bağlanmış olmalı. Ayrıntı: '+message);
+      throw new Error(bridgeContract.compatibilityError + ' Ayrıntı: '+message);
     }
-    if (!capabilities?.supports_video_tools || (capabilities.bridge_protocol_version||0)<6) {
+    if ((capabilities?.bridge_protocol_version||0) !== bridgeContract.protocolVersion) {
+      throw new Error(bridgeContract.compatibilityError);
+    }
+    if (!capabilities?.supports_video_tools) {
       throw new Error('Tarayıcının bağlı olduğu Native Host eski. GIF/MP4 için güncel Windows Native Host v7 gerekli.');
     }
     if (sourceMode==='social' &&
