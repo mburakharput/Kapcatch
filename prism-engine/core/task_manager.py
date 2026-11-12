@@ -505,12 +505,26 @@ class TaskManager:
         os.replace(tmp, self.state_file)
 
     def _restore_tasks(self):
-        if not self.state_file.exists():
+        backup = self.state_file.with_suffix('.json.bak')
+        if not self.state_file.exists() and not backup.exists():
             return
         try:
-            entries = json.loads(self.state_file.read_text(encoding='utf-8'))
-            if not isinstance(entries, list):
-                raise ValueError('Invalid task snapshot')
+            entries = None
+            from_backup = False
+            for location in (self.state_file, backup):
+                try:
+                    loaded = json.loads(location.read_text(encoding='utf-8'))
+                    if isinstance(loaded, list):
+                        entries = loaded
+                        from_backup = location == backup
+                        break
+                except (OSError, ValueError, TypeError):
+                    continue
+            if entries is None:
+                raise ValueError('Both task snapshots are unavailable or corrupt')
+            if from_backup:
+                logger.warning('Primary task history corrupted; restored last durable backup')
+                self.state_file.unlink(missing_ok=True)
             for item in entries:
                 if not isinstance(item, dict) or not str(item.get('id', '')).startswith('task_'):
                     continue
