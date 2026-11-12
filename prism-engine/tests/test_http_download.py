@@ -170,6 +170,23 @@ class HttpDownloadTests(unittest.TestCase):
         result=self.transfer(connections=3)
         self.assertEqual(result["resumed_bytes"],0)
         self.assertEqual(self.target.read_bytes(),DATA)
+    def test_symlinked_partial_or_checkpoint_is_rejected(self):
+        from unittest.mock import patch
+        for suffix in (".kapcatch.part", ".kapcatch.resume.json"):
+            with self.subTest(suffix=suffix):
+                sidecar=self.target.with_name(self.target.name+suffix)
+                other=Path(self.temp.name)/("outside"+suffix)
+                other.write_bytes(b"must be preserved")
+                try:
+                    sidecar.symlink_to(other)
+                except (OSError, NotImplementedError):
+                    self.skipTest("OS does not permit creating file symlinks")
+                with patch('core.http_download.validate_public_url',return_value=self.url):
+                    with self.assertRaisesRegex(ValueError,"sembolik bağlantı"):
+                        self.transfer(connections=1)
+                self.assertEqual(other.read_bytes(),b"must be preserved")
+                sidecar.unlink()
+
     def test_private_network_rejected_by_default(self):
         with self.assertRaisesRegex(ValueError,"özel|yerel|Yerel|Özel"):
             download_file(self.url,self.target,user_confirmed=True)
