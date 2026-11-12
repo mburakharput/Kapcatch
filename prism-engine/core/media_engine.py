@@ -11,6 +11,7 @@ MediaEngine — Media indirme orkestrayonu
 import asyncio
 import logging
 import uuid
+import re
 from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
@@ -142,9 +143,19 @@ class MediaEngine:
                     # stream and otherwise ignore the requested target bitrate.
                     extra = []
                 else:
-                    fmt = f'bv*[height={max_height}]+ba/b[height={max_height}]' if max_height else 'bv*+ba/b'
-                    if post_url and output_format == 'mp4' and max_height:
-                        fmt = f'b[ext=mp4][protocol^=http][height={max_height}]/{fmt}'
+                    # An explicit format ID is strict: never replace it with
+                    # "best" or an unannounced lower resolution.
+                    if format_spec:
+                        if not isinstance(format_spec, str) or not re.fullmatch(
+                            r'[a-zA-Z0-9_.-]{1,80}(?:\+ba)?', format_spec
+                        ):
+                            raise ValueError('Seçilen video formatı geçersiz')
+                        fmt = format_spec
+                    else:
+                        fmt = (f'bv*[height={max_height}]+ba/b[height={max_height}]'
+                               if max_height else 'bv*+ba/b')
+                        if post_url and output_format == 'mp4' and max_height:
+                            fmt = f'b[ext=mp4][protocol^=http][height={max_height}]/{fmt}'
                     extra = ['--merge-output-format',output_format, '--recode-video',output_format]
                 response = await self.process_manager.run_yt_dlp(
                     url, fmt, str(download_path / '%(title)s.%(ext)s'),
