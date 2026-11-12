@@ -7,6 +7,7 @@ type VideoStatus = {
   ok:boolean; error?:string; speed?:number; volume?:number;
   muted?:boolean; currentTime?:number; duration?:number|null;
   loop?:{start:number;end:number}|null;
+  rect?:{x:number;y:number;width:number;height:number;viewportWidth:number;viewportHeight:number};
 };
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3];
 
@@ -53,6 +54,46 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
     // tabId change only, not every status update
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[tabId]);
+
+  async function capturePageFrame() {
+    if (!tabId || busy)return;
+    setBusy(true);
+    try {
+      const data = await send<VideoStatus>('VIDEO_CONTROL',{tabId,command:{action:'status'}});
+      if(!data?.ok || !data.rect) throw new Error(data?.error || 'Video ekranı bulunamadı');
+      const rect = data.rect;
+      if(rect.width<=0 || rect.height<=0 || rect.viewportWidth<=0 || rect.viewportHeight<=0)
+        throw new Error('Video alanı görünür değil');
+      const currentTab = await chrome.tabs.get(tabId);
+      if (!currentTab.active)throw new Error('İşlem için video sekmesini etkinleştirin');
+      const screenshot = await chrome.tabs.captureVisibleTab(currentTab.windowId, {format:'png'});
+      const picture = new Image();
+      await new Promise<void>((resolve,reject)=>{
+        picture.onload=()=>resolve();picture.onerror=()=>reject(new Error('Kare görüntüsü okunamadı'));
+        picture.src=screenshot;
+      });
+      const scaleX=picture.naturalWidth/rect.viewportWidth;
+      const scaleY=picture.naturalHeight/rect.viewportHeight;
+      const left=Math.max(0,Math.floor(rect.x*scaleX));
+      const top=Math.max(0,Math.floor(rect.y*scaleY));
+      const width=Math.min(picture.naturalWidth-left,Math.floor(rect.width*scaleX));
+      const height=Math.min(picture.naturalHeight-top,Math.floor(rect.height*scaleY));
+      if(width<2 || height<2)throw new Error('Video görüntüsü kadraj dışında');
+      const canvas=document.createElement('canvas');
+      canvas.width=width;canvas.height=height;
+      const ctx=canvas.getContext('2d');
+      if(!ctx)throw new Error('Ekran görüntüsü oluşturulamadı');
+      ctx.drawImage(picture,left,top,width,height,0,0,width,height);
+      await chrome.downloads.download({
+        url:canvas.toDataURL('image/png'),
+        filename:'Kapcatch/kare-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png',
+        saveAs:true,
+      });
+      setMessage('Video karesi PNG olarak kaydedildi.');
+    } catch(error) {
+      setMessage(error instanceof Error?error.message:'Kare yakalanamadı');
+    } finally {setBusy(false);}
+  }
 
   const a=Number(start), b=Number(end);
   const validTime=Number.isFinite(a)&&a>=0&&Number.isFinite(b)&&b>a&&b-a<=30;
@@ -105,6 +146,8 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
         <button className={styles.secondary} onClick={()=>void control({action:'mute',value:!status?.muted})}
           disabled={!tabId}>{status?.muted?'Sesi aç':'Sessiz'}</button>
       </div>
+      <button className={styles.secondary} onClick={()=>void capturePageFrame()}
+        disabled={!tabId||busy}>Sayfadaki video karesini PNG kaydet</button>
       <h4>A–B tekrar</h4>
       <div className={styles.inline}>
         <label>Başla <input type="number" min="0" step="0.1" value={start} onChange={e=>setStart(e.target.value)}/></label>
