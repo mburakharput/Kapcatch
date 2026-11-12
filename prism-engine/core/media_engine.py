@@ -138,7 +138,8 @@ class MediaEngine:
                 if output_format in ('mp3','m4a'):
                     download_path = output_path / '.klipivo-work' / uuid.uuid4().hex
                     download_path.mkdir(parents=True)
-                    fmt = 'bestaudio/best'
+                    # No video fallback: audio-only formats are mandatory for MP3/M4A.
+                    fmt = 'bestaudio'
                     # Always encode explicitly: yt-dlp may copy an existing M4A
                     # stream and otherwise ignore the requested target bitrate.
                     extra = []
