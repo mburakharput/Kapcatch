@@ -111,3 +111,42 @@ if($compiler) {
 } else {
   throw 'Inno Setup 6 not found. The release installer was not created.'
 }
+
+# Local deliverables only. This does not publish a GitHub release.
+$releasePath=Join-Path $root 'release'
+$setupPath=Join-Path $releasePath 'Kapcatch-Setup-0.4.0-RC1.exe'
+if (!(Test-Path -LiteralPath $setupPath -PathType Leaf)) {
+  throw 'Setup EXE was not produced; release evidence cannot be created.'
+}
+$extensionRelease=Join-Path $releasePath 'extension'
+if (Test-Path -LiteralPath $extensionRelease) {
+  Remove-Item -LiteralPath $extensionRelease -Force -Recurse
+}
+Copy-Item -LiteralPath (Join-Path $target 'extension') -Destination $extensionRelease -Recurse -Force
+$git=Get-Command git.exe -ErrorAction SilentlyContinue
+if (!$git) { throw 'Git required for complete tracked source ZIP archive.' }
+$sourceZip=Join-Path $releasePath 'Kapcatch-0.4.0-RC1-Source.zip'
+Push-Location $root
+try {
+  & $git.Source archive --format=zip "--output=$sourceZip" HEAD
+  if ($LASTEXITCODE -ne 0) { throw 'Source archive generation failed' }
+} finally { Pop-Location }
+$artifacts=@($setupPath,$sourceZip,(Join-Path $extensionRelease 'manifest.json'))
+$shaEntries=@(foreach($item in $artifacts) {
+  if (!(Test-Path -LiteralPath $item -PathType Leaf)) {
+    throw "Missing release artifact: $item"
+  }
+  $hash=(Get-FileHash -LiteralPath $item -Algorithm SHA256).Hash.ToLowerInvariant()
+  $relative=$item.Substring($releasePath.Length+1).Replace('\','/')
+  "$hash  $relative"
+})
+$shaEntries | Set-Content -LiteralPath (Join-Path $releasePath 'SHA256SUMS.txt') -Encoding ASCII
+$info=Get-Content -LiteralPath (Join-Path $root 'RELEASE-INFO.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$info.status='0.4.0-rc1-local-build-awaiting-windows-acceptance'
+$info.installer.built=$true
+$info.installer.sha256=(Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$info.installer.bytes=(Get-Item -LiteralPath $setupPath).Length
+$info | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $releasePath 'RELEASE-INFO.json') -Encoding UTF8
+Write-Host "Local RC1 deliverables and SHA256SUMS.txt: $releasePath" -ForegroundColor Green
+Write-Host 'Do not publish until Windows installer, rollback and browser acceptance pass.' -ForegroundColor Yellow
+
