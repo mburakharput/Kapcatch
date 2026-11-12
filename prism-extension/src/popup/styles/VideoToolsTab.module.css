@@ -16,3 +16,6 @@
 .secondary:hover{background:rgba(120,140,180,.17)}
 .primary:disabled,.secondary:disabled,.selected:disabled{opacity:.4;cursor:not-allowed}
 .message{border:1px solid var(--border,#52637a);background:var(--bg);padding:10px;border-radius:9px;overflow-wrap:anywhere;font-size:12px;line-height:1.5}
+
+.sourceLabel{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600}
+.sourceLabel select{width:100%;min-width:0;max-width:100%;padding:8px;border:1px solid var(--border,#52637a);border-radius:8px;background:var(--bg);color:inherit}
