@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import styles from '../styles/VideoToolsTab.module.css';
-import type {DownloadTask} from '../../shared/types';
+import type {DownloadTask, MediaItem} from '../../shared/types';
 
 type Operation = 'gif' | 'clip' | 'frame';
 type ToolView = 'playback' | 'edit' | 'frame';
@@ -22,11 +22,13 @@ function send<T>(type:string,payload:unknown):Promise<T> {
   });
 }
 
-export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;completedVideos:DownloadTask[]}):React.ReactElement {
+export function VideoToolsTab({tabId, completedVideos, detectedVideos = [], currentPageUrl}:{
+  tabId:number|null;completedVideos:DownloadTask[];detectedVideos?:MediaItem[];currentPageUrl?:string;
+}):React.ReactElement {
   const [status,setStatus] = useState<VideoStatus|null>(null);
   const [activeView,setActiveView] = useState<ToolView>('playback');
   const [busy,setBusy] = useState(false);
-  const [sourceTask,setSourceTask] = useState('');
+  const [sourceTask,setSourceTask] = useState('__active__');
   const [message,setMessage] = useState('');
   const [start,setStart] = useState('0');
   const [end,setEnd] = useState('5');
@@ -113,6 +115,14 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
     } finally {setBusy(false);}
   }
 
+  const socialHosts = /^(?:https:\/\/)(?:(?:www|m|mobile)\.)?(?:youtube\.com|youtu\.be|x\.com|twitter\.com|instagram\.com|tiktok\.com|facebook\.com|fb\.watch|vimeo\.com|reddit\.com|redd\.it|pinterest\.com|pin\.it)(?:\/|$)/i;
+  const socialUrl = sourceTask==='__active__' ? (currentPageUrl || '') :
+    sourceTask.startsWith('__detected_') ? (()=>{
+      const index=Number(sourceTask.slice('__detected_'.length));
+      const item=detectedVideos.filter(v=>v.type==='video')[index];
+      return item && socialHosts.test(item.url) ? item.url : item?.pageUrl || '';
+    })() : '';
+  const socialSource = sourceTask==='__active__'||sourceTask.startsWith('__detected_');
   const a=Number(start), b=Number(end);
   const validStart=start.trim()!==''&&Number.isFinite(a)&&a>=0;
   const validEnd=end.trim()!==''&&Number.isFinite(b)&&b>a;
@@ -126,11 +136,17 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
       return;
     }
     setBusy(true);
-    setMessage('Windows dosya seçicisi açılıyor. İşlem için bir yerel video seçin…');
+    if(socialSource && !socialHosts.test(socialUrl)){
+      setMessage('Desteklenen bir sosyal medya video sayfası seçin.');
+      return;
+    }
+    setMessage(socialSource?'Video bölümü alınıyor ve işleniyor…':'Yerel video seçimi veya işlem başlatılıyor…');
     try {
       const response = await send<{result:{cancelled?:boolean;path?:string}}>('VIDEO_TOOL',{
         operation,start:a,end:b,fps,width,userConfirmed:true,
-        taskId:sourceTask || undefined,
+        taskId:!socialSource && sourceTask ? sourceTask : undefined,
+        sourceMode:socialSource?'social':'local',
+        pageUrl:socialSource?socialUrl:undefined,
       });
       if (response?.result?.cancelled) {
         setMessage('Dosya seçimi iptal edildi.');
@@ -148,6 +164,9 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
 
   const sourcePicker = <label className={styles.sourceLabel}>Kaynak video
     <select value={sourceTask} onChange={e=>setSourceTask(e.target.value)}>
+      <option value="__active__">▶ Açık sekmedeki video</option>
+      {detectedVideos.filter(item=>item.type==='video').map((item,index)=>
+        <option key={item.id} value={'__detected_'+index}>▤ {String(item.label||item.filename||item.pageTitle||'Algılanan video').slice(0,72)}</option>)}
       <option value="">Bilgisayarımdan dosya seç…</option>
       {completedVideos.filter(task=>task.motorTaskId && task.status==='completed').map(task=>
         <option key={task.id} value={task.motorTaskId}>{task.filename || task.url}</option>)}
@@ -223,7 +242,7 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
         <button className={styles.primary} disabled={busy||!validTime} onClick={()=>void create('gif')}>GIF oluştur</button>
         <button className={styles.secondary} disabled={busy||!validTime} onClick={()=>void create('clip')}>MP4 kes</button>
       </div>
-      <p className={styles.hint}>En fazla 30 saniye. Çıktı kaynak videonun klasörüne farklı adla kaydedilir. Native Host ve FFmpeg gerektirir.</p>
+      <p className={styles.hint}>Sosyal medya seçilirse yalnızca onayladığın bölüm geçici olarak alınır ve GIF/MP4 oluşturulur; indirilmiş dosyalar kaynak klasöründe, sosyal medya çıktıları İndirilenler klasöründe saklanır. En fazla 30 saniye. Native Host v7 ve FFmpeg gerektirir.</p>
     </div>}
 
     {activeView==='frame' && <div className={styles.card} role="tabpanel">
@@ -238,7 +257,7 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
       </label>
       <button className={styles.secondary} disabled={busy||!validStart}
         onClick={()=>void create('frame')}>Yerel videodan PNG kare al</button>
-      <p className={styles.hint}>Sayfa karesi tarayıcıdan; yerel kare çıkarma Native Host ve FFmpeg üzerinden oluşturulur.</p>
+      <p className={styles.hint}>Sayfa karesi tarayıcıdan alınır; sosyal medya veya yerel video dosyası kaynak seçilirse Native Host ve FFmpeg kullanılır.</p>
     </div>}
 
     {message && <div role="status" aria-live="polite" className={styles.message}>{message}</div>}
