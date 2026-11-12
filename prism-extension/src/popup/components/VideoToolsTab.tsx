@@ -135,11 +135,11 @@ export function VideoToolsTab({tabId, completedVideos, detectedVideos = [], curr
       setMessage('Geçerli başlangıç/bitiş saniyelerini girin (kesit en fazla 30 saniye).');
       return;
     }
-    setBusy(true);
     if(socialSource && !socialHosts.test(socialUrl)){
       setMessage('Desteklenen bir sosyal medya video sayfası seçin.');
       return;
     }
+    setBusy(true);
     setMessage(socialSource?'Video bölümü alınıyor ve işleniyor…':'Yerel video seçimi veya işlem başlatılıyor…');
     try {
       const response = await send<{result:{cancelled?:boolean;path?:string}}>('VIDEO_TOOL',{
