@@ -160,7 +160,7 @@ export function App(): React.ReactElement {
     setError(null);
   }, []);
 
-  const confirmDownload = async (payload: {outputFormat?:'mp4'|'mkv'|'webm'|'mp3'|'m4a'; maxHeight?:number; audioBitrate?:128|192|256|320;outputDir?:string;original?:boolean;customFilename?:string}) => {
+  const confirmDownload = async (payload: {outputFormat?:'mp4'|'mkv'|'webm'|'mp3'|'m4a'; maxHeight?:number; audioBitrate?:128|192|256|320;outputDir?:string;original?:boolean;customFilename?:string; selectedFormat?:string}) => {
     if (!pickerItem) return;
     const resp = await new Promise<{task?: DownloadTask; error?: string}>(resolve => {
       chrome.runtime.sendMessage({type:'START_DOWNLOAD', payload:{mediaItem:pickerItem,...payload,userConfirmed:true}}, resolve);
