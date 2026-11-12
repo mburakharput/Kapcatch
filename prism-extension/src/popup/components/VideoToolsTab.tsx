@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import styles from '../styles/VideoToolsTab.module.css';
+import type {DownloadTask} from '../../shared/types';
 
 type Operation = 'gif' | 'clip' | 'frame';
 type VideoStatus = {
@@ -19,9 +20,10 @@ function send<T>(type:string,payload:unknown):Promise<T> {
   });
 }
 
-export function VideoToolsTab({tabId}:{tabId:number|null}):React.ReactElement {
+export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;completedVideos:DownloadTask[]}):React.ReactElement {
   const [status,setStatus] = useState<VideoStatus|null>(null);
   const [busy,setBusy] = useState(false);
+  const [sourceTask,setSourceTask] = useState('');
   const [message,setMessage] = useState('');
   const [start,setStart] = useState('0');
   const [end,setEnd] = useState('5');
@@ -65,6 +67,7 @@ export function VideoToolsTab({tabId}:{tabId:number|null}):React.ReactElement {
     try {
       const response = await send<{result:{cancelled?:boolean;path?:string}}>('VIDEO_TOOL',{
         operation,start:a,end:b,fps,width,userConfirmed:true,
+        taskId:sourceTask || undefined,
       });
       if (response?.result?.cancelled) {
         setMessage('Dosya seçimi iptal edildi.');
@@ -116,6 +119,13 @@ export function VideoToolsTab({tabId}:{tabId:number|null}):React.ReactElement {
     <div className={styles.card}>
       <h3>GIF ve video düzenleme</h3>
       <p className={styles.hint}>İndirdiğin veya bilgisayarında bulunan bir videoyu seç. FFmpeg, sadece seçtiğin bölümü işler. Kaynak dosya değiştirilmez.</p>
+      <label className={styles.sourceLabel}>Kaynak video
+        <select value={sourceTask} onChange={e=>setSourceTask(e.target.value)}>
+          <option value="">Bilgisayarımdan dosya seç…</option>
+          {completedVideos.filter(task=>task.motorTaskId && task.status==='completed').map(task=>
+            <option key={task.id} value={task.motorTaskId}>{task.filename || task.url}</option>)}
+        </select>
+      </label>
       <div className={styles.inline}>
         <label>Başlangıç (sn) <input type="number" min="0" step="0.1" value={start} onChange={e=>setStart(e.target.value)}/></label>
         <label>Bitiş (sn) <input type="number" min="0" step="0.1" value={end} onChange={e=>setEnd(e.target.value)}/></label>
@@ -133,7 +143,7 @@ export function VideoToolsTab({tabId}:{tabId:number|null}):React.ReactElement {
         <button className={styles.secondary} disabled={busy||!validTime} onClick={()=>void create('clip')}>MP4 kes</button>
         <button className={styles.secondary} disabled={busy||!Number.isFinite(a)||a<0} onClick={()=>void create('frame')}>PNG kare al</button>
       </div>
-      <p className={styles.hint}>Dosya çıktısı seçilen videonun klasörüne yeni adla kaydedilir. İşlem yerel Native Host ve FFmpeg gerektirir.</p>
+      <p className={styles.hint}>İndirdiğin videoyu listeden seçebilir veya bilgisayarından dosya açabilirsin. Dosya çıktısı kaynak videonun klasörüne yeni adla kaydedilir. İşlem yerel Native Host ve FFmpeg gerektirir.</p>
     </div>
     {message && <div role="status" className={styles.message}>{message}</div>}
   </section>;
