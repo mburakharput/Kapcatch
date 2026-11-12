@@ -31,6 +31,7 @@ try {
     '.\prism-engine\core\image_download.py',
     '.\prism-engine\core\media_engine.py',
     '.\native-messaging\native_host.py',
+    '.\native-messaging\bridge_contract.py',
     '.\native-messaging\video_tools.py',
     '.\native-messaging\social_video_tools.py'
   )
@@ -42,6 +43,7 @@ try {
     'test_media_snapshot.py',
     'test_direct_image_04.py',
     'test_native_bridge.py',
+    'test_bridge_contract.py',
     'test_desktop_qt_smoke.py',
     'test_media_cards_04.py',
     'test_verified_updates.py',
