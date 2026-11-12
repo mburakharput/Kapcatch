@@ -147,6 +147,7 @@ export function VideoToolsTab({tabId, completedVideos, detectedVideos = [], curr
         taskId:!socialSource && sourceTask ? sourceTask : undefined,
         sourceMode:socialSource?'social':'local',
         pageUrl:socialSource?socialUrl:undefined,
+        tabId:socialSource?tabId:undefined,
       });
       if (response?.result?.cancelled) {
         setMessage('Dosya seçimi iptal edildi.');
