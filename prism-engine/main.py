@@ -46,8 +46,8 @@ def main():
                         help='API server host (default: localhost)')
     parser.add_argument('--port', type=int, default=9999,
                         help='API server port (default: 9999)')
-    parser.add_argument('--workers', type=int, default=4,
-                        help='Concurrent download workers (default: 4)')
+    parser.add_argument('--workers', type=int, default=None,
+                        help='Eşzamanlı indirme sayısı 1–8 (varsayılan: kayıtlı ayar veya 4)')
     parser.add_argument('--download-dir', type=str, default=None,
                         help='Default download directory')
     parser.add_argument('--log-level', type=str, default='INFO',
@@ -58,7 +58,9 @@ def main():
 
     args = parser.parse_args()
 
-    if args.host not in ('127.0.0.1', '::1'):
+    if args.workers is not None and not 1 <= args.workers <= 8:
+        parser.error('Eşzamanlı indirme sayısı 1–8 arasında olmalı')
+    if args.host not in ('127.0.0.1',):
         parser.error('Güvenlik: motor sadece loopback üzerinde dinleyebilir')
 
     # Both native clients need the token before their first request.
@@ -80,7 +82,7 @@ def main():
     # Config
     if args.download_dir:
         config.DOWNLOAD_DIR = Path(args.download_dir)
-    config.CONCURRENT_WORKERS = args.workers
+    config.CONCURRENT_WORKERS = task_manager.workers_count
 
     # Task manager
     task_manager = TaskManager(workers=args.workers)
@@ -103,7 +105,7 @@ def main():
         import uvicorn
         logger.info(f'🚀 Sunucu başlıyor: http://{args.host}:{args.port}')
         logger.info(f'📁 İndirme dizini: {config.DOWNLOAD_DIR}')
-        logger.info(f'⚙️  Worker sayısı: {args.workers}')
+        logger.info(f'⚙️  Worker sayısı: {task_manager.workers_count}')
         logger.info(f'📝 Log seviyesi: {args.log_level}')
         
         uvicorn.run(
