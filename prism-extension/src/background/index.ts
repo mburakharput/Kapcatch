@@ -143,6 +143,28 @@ async function handleMessage(
         break;
       }
 
+      case 'VIDEO_CONTROL': {
+        const tabId = (message.payload as {tabId?:number})?.tabId;
+        if (!tabId || !Number.isInteger(tabId))
+          throw new Error('Aktif sekme bulunamadı');
+        const tab = await chrome.tabs.get(tabId);
+        if (!tab.active || !tab.url || !/^https?:\/\//i.test(tab.url))
+          throw new Error('Yalnızca açık ve etkin web sekmesindeki video yönetilebilir');
+        const command = (message.payload as {command?:unknown}).command;
+        sendResponse(await chrome.tabs.sendMessage(tabId,{type:'VIDEO_CONTROL',payload:command}));
+        break;
+      }
+      case 'VIDEO_TOOL': {
+        const p = message.payload as {operation?:'gif'|'clip'|'frame';start?:number;
+          end?:number;fps?:number;width?:number;userConfirmed?:boolean};
+        if (!p || p.userConfirmed !== true)
+          throw new Error('Video düzenleme için kullanıcı onayı gerekli');
+        sendResponse({result:await nativeMessenger.videoTool(
+          p.operation as 'gif'|'clip'|'frame', Number(p.start), Number(p.end),
+          Number(p.fps), Number(p.width))});
+        break;
+      }
+
       case 'SCAN_PAGE': {
         const tabId = (message.payload as ScanPagePayload)?.tabId ?? sender.tab?.id;
         if (!tabId) {
