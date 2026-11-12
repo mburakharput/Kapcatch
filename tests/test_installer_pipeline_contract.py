@@ -40,27 +40,28 @@ class InstallerPipelineContract(unittest.TestCase):
         self.assertIn('Move-Item',script)
         self.assertNotIn('Remove-Item -LiteralPath $HOME',script)
 
-    def test_future_release_signer_and_version_are_embedded(self):
+    def test_packpilot_public_key_and_version_are_embedded(self):
         build=read('installer/build-windows.ps1')
         setup=read('installer/Kapcatch-Windows.iss')
         verify=read('installer/verify-installed.ps1')
         desktop=read('desktop/kapcatch_qt.py')
-        self.assertIn('SignReleaseThumbprint',build)
-        self.assertIn('Sign-KapcatchPayload',build)
-        self.assertIn('trusted-update-signers.json',build)
-        self.assertIn('app-version.json',build)
-        self.assertIn('--add-data "${pinPath};."',build)
+        config=read('release-config.json')
+        updater=read('desktop/verified_updates.py')
+        self.assertIn('release-config.json',build)
+        self.assertIn('signing_public_key',config)
+        self.assertIn('Ed25519PublicKey',updater)
+        self.assertIn('update-channel.json',build)
+        self.assertIn('--add-data "${channelPath};."',build)
         self.assertIn('--add-data "${versionPath};."',build)
+        self.assertIn('app-version.json',build)
         self.assertIn('releaseVersion',build)
         self.assertIn('KAPCATCH_SETUP_BASENAME',setup)
         self.assertIn('ExpectedVersion',setup)
         self.assertIn('ExpectedVersion',verify)
-        self.assertIn('verify_publisher_signature(path)',desktop)
         launch=desktop.split('    def launch_verified_installer(self, path):',1)[1]
         self.assertLess(launch.index('verify_staged_installer(path'),
-                        launch.index('verify_publisher_signature(path)'))
-        self.assertLess(launch.index('verify_publisher_signature(path)'),
                         launch.index('subprocess.Popen([str(path)]'))
+        self.assertNotIn('verify_publisher_signature(path)',desktop)
         self.assertIn('QTimer.singleShot(10000, self.check_release)',desktop)
         self.assertEqual(build.count('function Sign-KapcatchPayload'),1)
 
