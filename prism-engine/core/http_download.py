@@ -198,6 +198,7 @@ def download_file(url, destination, *, user_confirmed=False, connections=4,
         if progress:
             progress({"phase":"downloading","bytes_received":current,
                       "total_bytes":size,"progress":(current*100/size) if size else None})
+    resumed_bytes = done_bytes
     if completed and progress:
         progress({"phase":"downloading","bytes_received":done_bytes,
                   "total_bytes":size,"progress":done_bytes*100/size})
@@ -299,7 +300,7 @@ def download_file(url, destination, *, user_confirmed=False, connections=4,
         state_path.unlink(missing_ok=True)
         return {"success":True,"output_file":str(target),"bytes_received":actual,
                 "total_bytes":actual,"sha256":hexdigest,
-                "resumed_bytes":sum(parts[i][1]-parts[i][0]+1 for i in completed) if verified_identity else 0}
+                "resumed_bytes":resumed_bytes if verified_identity else 0}
     except Exception:
         # Deliberately retain partial and validator state for an explicit retry.
         raise
