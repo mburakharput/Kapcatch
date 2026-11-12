@@ -18,7 +18,8 @@ from urllib.request import Request, urlopen
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, QSize, Slot
 from PySide6.QtGui import QIcon, QPixmap, QPainter, QPen, QColor
 from media_cards import MediaCard, fetch_thumbnail, safe_thumbnail_url
-from verified_updates import check_update, stage_installer, verify_staged_installer
+from verified_updates import (check_update, stage_installer, verify_staged_installer,
+                              verify_publisher_signature)
 from task_cards import TaskCard
 from installation_doctor import installation_report
 from engine_updates import check_yt_dlp_release, install_yt_dlp_sidecar, remove_yt_dlp_sidecar
@@ -407,6 +408,10 @@ class Kapcatch(QMainWindow):
         self.timer.timeout.connect(self.refresh)
         self.timer.start(4000)
         QTimer.singleShot(1200, self.refresh)
+        # Installed desktop checks the official stable release feed automatically,
+        # but never downloads or starts an installer without user consent.
+        if not SOURCE_MODE:
+            QTimer.singleShot(10000, self.check_release)
 
     def work(self, action, done, failed=None, *, pool=None):
         if self._closing:
@@ -1076,7 +1081,7 @@ class Kapcatch(QMainWindow):
         if answer != QMessageBox.StandardButton.Yes:
             return
         self.update_install_btn.setEnabled(False)
-        self.update_status.setText('SHA-256 doğrulamalı kurulum paketi hazırlanıyor...')
+        self.update_status.setText('Kurulum paketi SHA-256 doğrulaması için indiriliyor...')
         target = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Kapcatch' / 'updates'
         def download_checked():
             tasks = api('/api/tasks')
@@ -1087,10 +1092,10 @@ class Kapcatch(QMainWindow):
         def done(path):
             self.staged_installer = path
             self.update_install_btn.setEnabled(True)
-            self.update_status.setText('Kurulum paketi doğrulandı: ' + path.name)
+            self.update_status.setText('SHA-256 kontrolü tamamlandı. Windows yayıncı imzası kurulumdan önce doğrulanacak: ' + path.name)
             answer = QMessageBox.question(
                 self, 'Doğrulanan güncelleme hazır',
-                'SHA-256 doğrulandı. Şimdi Windows kurulumunu başlatmak istiyor musun? '
+                'SHA-256 doğrulandı. Yayıncı dijital imzası da doğrulanırsa Windows kurulumunu başlatmak istiyor musun? '
                 'Kapcatch kurulum sırasında kapanabilir.',
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
@@ -1107,6 +1112,7 @@ class Kapcatch(QMainWindow):
     def launch_verified_installer(self, path):
         try:
             verify_staged_installer(path, self.available_update or {})
+            verify_publisher_signature(path)
             subprocess.Popen([str(path)], cwd=str(path.parent),
                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except (OSError, ValueError, RuntimeError) as error:
