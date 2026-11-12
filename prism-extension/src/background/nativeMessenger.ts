@@ -64,8 +64,8 @@ export class NativeMessenger {
   }
 
   videoTool(operation:'gif'|'clip'|'frame', start:number, end:number,
-            fps:number, width:number) {
-    return this.send({type:'video_tool',operation,start,end,fps,width,userConfirmed:true});
+            fps:number, width:number, taskId?:string) {
+    return this.send({type:'video_tool',operation,start,end,fps,width,taskId,userConfirmed:true});
   }
 
   defaultFolder() { return this.send({type:'default_folder'}); }
