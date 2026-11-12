@@ -105,6 +105,18 @@ class PersistenceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError,'1–8'):
             await manager.set_worker_count(12)
 
+    async def test_canceled_queue_items_do_not_inflate_pending_position(self):
+        manager=self.manager()
+        first=await manager.create_task('https://example.com/a.mp4',
+                                        'video',output_dir=self.temp.name)
+        next_task=await manager.create_task('https://example.com/b.mp4',
+                                           'video',output_dir=self.temp.name)
+        await manager.cancel_task(first.id)
+        remaining=await manager.list_tasks(status='pending')
+        self.assertEqual(len(remaining),1)
+        self.assertEqual(remaining[0]['id'],next_task.id)
+        self.assertEqual(remaining[0]['queue_position'],1)
+
     async def test_terminal_task_not_requeued(self):
         m = self.manager()
         task = await m.create_task('https://example.com/media.mp4', 'video', output_dir=self.temp.name)
