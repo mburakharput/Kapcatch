@@ -69,6 +69,19 @@ def dispatch(msg):
         return {'path': validate_folder(os.path.expandvars(downloads))}
     if kind == 'video_tool':
         from video_tools import process_video
+        task_id = msg.get('taskId')
+        if task_id is not None:
+            if (not isinstance(task_id, str) or len(task_id) > 128 or
+                not all(ch.isalnum() or ch in '_-' for ch in task_id)):
+                raise ValueError('Geçersiz video görev kimliği')
+            task = request('GET', '/api/task/' + task_id)
+            if (not isinstance(task, dict) or task.get('status') != 'completed'
+                    or task.get('media_type') != 'video'
+                    or not isinstance(task.get('output_file'), str)):
+                raise ValueError('Tamamlanmış bir video indirmesi seçin')
+            from pathlib import Path
+            source = Path(task['output_file'])
+            return process_video(msg, choose_file=lambda: source)
         return process_video(msg)
     if kind == 'archive_images':
         from image_archive import archive_images
