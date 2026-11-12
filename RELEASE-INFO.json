@@ -19,13 +19,13 @@
     "bytes": null
   },
   "checks": {
-    "sourceCi": "pending-rerun-after-signed-updater-changes",
+    "sourceCi": "pending-rerun-after-PackPilot-Ed25519-migration",
     "browserLiveAcceptance": "not-run",
     "installerWindowsAcceptance": "not-run",
-    "latestSourceRegression": "previous-pass-user-reported-new-updater-tests-unrun",
+    "latestSourceRegression": "not-executed-after-PackPilot-changes",
     "repositoryStructuralChecks": "22 of 22 passed",
     "githubActions": "disabled-by-request",
-    "windowsSourceSmoke": "pending-after-updater-changes",
+    "windowsSourceSmoke": "pending-after-PackPilot-changes",
     "videoToolsStructuralChecks": "20 passed",
     "videoToolsFfmpegCommands": "three formats verified on synthetic sample",
     "videoToolsWindowsAcceptance": "not-run",
@@ -36,10 +36,17 @@
       "startupCheck": true,
       "githubStableRelease": true,
       "sha256": true,
-      "authenticodePinnedSigner": true,
+      "ed25519PinnedPublicKey": true,
       "userConfirmedInstall": true,
-      "realCertificateConfigured": false,
+      "realPublicKeyConfigured": false,
       "liveWindowsAcceptance": "not-run"
+    },
+    "packPilotEd25519": {
+      "sourceReady": true,
+      "manifestContract": "Kapcatch-manifest.json and .sig hex",
+      "configuredPublicKey": false,
+      "realSignatureLiveTest": "not-run",
+      "githubRelease": "not-published"
     }
   },
   "constraints": [
@@ -48,7 +55,9 @@
     "Protected/local media snapshot API",
     "Do not publish release before Windows acceptance",
     "No silent installer download or execution",
-    "Code-signing private key must never be committed to GitHub"
+    "Code-signing private key must never be committed to GitHub",
+    "PackPilot Ed25519 signing private key remains exclusively outside the repository",
+    "Do not publish any binary with empty signing_public_key"
   ],
   "testCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\installer\\test-windows.ps1",
   "features": {
