@@ -66,13 +66,30 @@ export class NativeMessenger {
   async videoTool(operation:'gif'|'clip'|'frame', start:number, end:number,
                   fps:number, width:number, taskId?:string,
                   sourceMode?:'social'|'local', pageUrl?:string) {
+    let capabilities: {bridge_protocol_version?:number;
+      supports_video_tools?:boolean; supports_social_video_tools?:boolean};
+    try {
+      capabilities=await this.send({type:'bridge_info'});
+    } catch(error) {
+      const message=error instanceof Error?error.message:String(error);
+      throw new Error('GIF/MP4 için Kapcatch yerel bağlantısı kullanılamıyor. ' +
+        'Native Host v7 kurulu ve tarayıcıya bağlanmış olmalı. Ayrıntı: '+message);
+    }
+    if (!capabilities?.supports_video_tools || (capabilities.bridge_protocol_version||0)<6) {
+      throw new Error('Tarayıcının bağlı olduğu Native Host eski. GIF/MP4 için güncel Windows Native Host v7 gerekli.');
+    }
+    if (sourceMode==='social' &&
+        (!capabilities.supports_social_video_tools || (capabilities.bridge_protocol_version||0)<7)) {
+      throw new Error('Sosyal medya videosundan GIF için Native Host v7 gerekli. ' +
+        'Eski kurulumda yalnızca kare yakalama çalışır.');
+    }
     try {
       return await this.send({type:'video_tool',operation,start,end,fps,width,
         taskId,sourceMode,pageUrl,userConfirmed:true});
     } catch(error) {
       const message=error instanceof Error?error.message:String(error);
       if (/Bilinmeyen işlem|unknown (operation|action)/i.test(message)) {
-        throw new Error('Yerel Kapcatch bağlantı programı bu video işlemini desteklemiyor. Native Host v7 içeren güncel Windows kurulumunu yükleyin.');
+        throw new Error('Native Host video araçlarını desteklemiyor. Güncel Windows kurulumunu yükleyin.');
       }
       throw error;
     }
