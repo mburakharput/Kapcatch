@@ -1,3 +1,4 @@
+- Video Araçları görünümü Oynatma / GIF-Kesme / Kare Yakala alt sekmelerine ayrıldı; açık/koyu tema kontrastı düzeltildi ve mevcut kontroller korunarak sekme regresyonları eklendi
 # Kapcatch 0.4.0 RC1 — geliştirici adayı
 
 Bu sürüm GitHub'daki geliştirme dalında hazırlanmıştır. Windows kurulum EXE'si henüz derlenmemiş ve gerçek tarayıcı kabul testleri tamamlanmamıştır.
