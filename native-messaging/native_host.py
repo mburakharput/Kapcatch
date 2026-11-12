@@ -153,12 +153,20 @@ def dispatch(msg):
             payload['page_url'] = page_url
         
         return request('POST', '/api/task', payload)
-    if kind in ('status','cancel','resume','pause','retry'):
+    if kind in ('status','cancel','resume','pause','retry','move'):
         task=msg.get('taskId','')
         if not isinstance(task,str) or len(task)>128 or not all(c.isalnum() or c in '_-' for c in task):
             raise ValueError('Geçersiz görev kimliği')
         route='/api/task/'+task
         if kind=='cancel':route+='/cancel'
+        if kind == 'move':
+            if msg.get('userConfirmed') is not True:
+                raise ValueError('Kuyruk sırası değiştirme onayı gerekli')
+            direction = msg.get('direction')
+            if direction not in ('up','down','first'):
+                raise ValueError('Geçersiz kuyruk yönü')
+            return request('POST', route+'/move',
+                           {'user_confirmed':True,'direction':direction})
         if kind in ('pause','retry'):
             if msg.get('userConfirmed') is not True:
                 raise ValueError('İşlem için kullanıcı onayı gerekli')
