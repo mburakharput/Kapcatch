@@ -19,7 +19,7 @@ from verified_updates import (
     verify_staged_installer, CheckedRedirects, load_channel
 )
 
-PRIVATE_KEY = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+PRIVATE_KEY = Ed25519PrivateKey.generate()
 PUBLIC_KEY = PRIVATE_KEY.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
 CHANNEL = {
     "repository": "mburakharput/uygulama-guncellemeleri",
