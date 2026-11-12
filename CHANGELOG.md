@@ -1,3 +1,4 @@
+- GIF başlatmadan önce Native Host v7 uyumluluğu doğrulanır; eski/eksik yerel bileşen için açık hata gösterilir ve paketli host'un eksik yt-dlp motorunu yanlış komutla başlatması engellenir
 - Sosyal medyada oynayan veya eklentide algılanan videolardan kullanıcı onayıyla GIF/MP4/PNG: Native Host v7, geçici 30 saniyelik yt-dlp bölümü, FFmpeg dönüştürme ve otomatik geçici dosya temizliği
 - Video Araçları görünümü Oynatma / GIF-Kesme / Kare Yakala alt sekmelerine ayrıldı; açık/koyu tema kontrastı düzeltildi ve mevcut kontroller korunarak sekme regresyonları eklendi
 # Kapcatch 0.4.0 RC1 — geliştirici adayı
