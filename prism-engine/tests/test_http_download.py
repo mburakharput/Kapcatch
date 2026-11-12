@@ -188,7 +188,27 @@ class HttpDownloadTests(unittest.TestCase):
                 sidecar.unlink()
 
     def test_private_network_rejected_by_default(self):
+        # Loopback must be rejected regardless of the ephemeral local test port.
         with self.assertRaisesRegex(ValueError,"özel|yerel|Yerel|Özel"):
             download_file(self.url,self.target,user_confirmed=True)
+
+    def test_public_host_nonstandard_port_still_rejected(self):
+        from unittest.mock import patch
+        from core.http_download import validate_public_url
+        with patch("core.http_download.socket.getaddrinfo") as dns:
+            with self.assertRaisesRegex(ValueError, "Standart olmayan ağ portu"):
+                validate_public_url("https://example.com:65530/archive.zip")
+            dns.assert_not_called()
+
+    def test_private_ip_does_not_require_dns_resolution(self):
+        from unittest.mock import patch
+        from core.http_download import validate_public_url
+        with patch("core.http_download.socket.getaddrinfo") as dns:
+            for url in ("http://127.0.0.1:49200/file",
+                        "https://10.0.0.2:8443/file",
+                        "https://192.168.1.9/file"):
+                with self.subTest(url=url), self.assertRaisesRegex(ValueError, "Özel/yerel"):
+                    validate_public_url(url)
+            dns.assert_not_called()
 
 if __name__=="__main__":unittest.main()
