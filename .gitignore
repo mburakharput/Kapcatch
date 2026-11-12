@@ -16,3 +16,11 @@ release/
 # IDE
 .vscode/
 .idea/
+
+# PackPilot signing private material: never publish or include in source archives
+release.key
+**/release.key
+*.pfx
+*.p12
+*.private.key
+.signing-secrets/
