@@ -2,7 +2,7 @@
   "product": "Kapcatch",
   "version": "0.4.0-rc1",
   "date": "2026-11-12",
-  "status": "windows-local-acceptance-pending",
+  "status": "source-candidate-video-tools-awaiting-local-validation",
   "platform": "Windows x64",
   "components": {
     "desktop": "0.4.0",
@@ -25,7 +25,11 @@
     "latestSourceRegression": "not-yet-executed-on-user-windows",
     "repositoryStructuralChecks": "22 of 22 passed",
     "githubActions": "disabled-by-request",
-    "windowsSourceSmoke": "pending-user-local-test"
+    "windowsSourceSmoke": "pending-user-local-test",
+    "videoToolsStructuralChecks": "20 passed",
+    "videoToolsFfmpegCommands": "three formats verified on synthetic sample",
+    "videoToolsWindowsAcceptance": "not-run",
+    "extensionLiveAcceptance": "not-run"
   },
   "constraints": [
     "Only user-confirmed downloads",
@@ -33,5 +37,15 @@
     "Protected/local media snapshot API",
     "Do not publish release before Windows acceptance"
   ],
-  "testCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\installer\\test-windows.ps1"
+  "testCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\installer\\test-windows.ps1",
+  "features": {
+    "videoTools": {
+      "playback": "speed-volume-mute-ab-loop",
+      "frame": "tab-screenshot-and-ffmpeg-local-extract",
+      "gif": "ffmpeg-local-source-or-completed-download",
+      "clip": "ffmpeg-mp4-local-source-or-completed-download",
+      "nativeProtocol": 6,
+      "userConfirmed": true
+    }
+  }
 }
