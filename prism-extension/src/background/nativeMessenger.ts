@@ -63,9 +63,17 @@ export class NativeMessenger {
     }
   }
 
-  videoTool(operation:'gif'|'clip'|'frame', start:number, end:number,
-            fps:number, width:number, taskId?:string) {
-    return this.send({type:'video_tool',operation,start,end,fps,width,taskId,userConfirmed:true});
+  async videoTool(operation:'gif'|'clip'|'frame', start:number, end:number,
+                  fps:number, width:number, taskId?:string) {
+    try {
+      return await this.send({type:'video_tool',operation,start,end,fps,width,taskId,userConfirmed:true});
+    } catch(error) {
+      const message=error instanceof Error?error.message:String(error);
+      if (/Bilinmeyen işlem|unknown (operation|action)/i.test(message)) {
+        throw new Error('Yerel Kapcatch bağlantı programı Video Araçları özelliğini desteklemiyor. Güncel Windows kurulumunu yükleyin.');
+      }
+      throw error;
+    }
   }
 
   defaultFolder() { return this.send({type:'default_folder'}); }
