@@ -13,6 +13,8 @@ import hashlib
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -142,6 +144,53 @@ def verify_staged_installer(path: str | Path, update: dict) -> None:
             digest.update(block)
     if digest.hexdigest() != expected:
         raise UpdateError("Kurulum dosyası doğrulamadan sonra değişmiş")
+
+
+
+# Publisher certificate pins are embedded in each trusted desktop build.
+# Blank pins intentionally prevent automatic installer execution.
+SIGNER_PIN_FILE = Path(__file__).resolve().parent / 'trusted-update-signers.json'
+
+
+def verify_publisher_signature(path: str | Path, *, pin_file: str | Path = SIGNER_PIN_FILE,
+                               runner=None) -> str:
+    """Require Windows Authenticode Valid and an embedded publisher pin."""
+    if sys.platform != 'win32':
+        raise UpdateError("Windows dijital imza doğrulaması yalnızca Windows üzerinde yapılabilir")
+    try:
+        config = json.loads(Path(pin_file).read_text(encoding='utf-8-sig'))
+        pins = config.get('sha1Thumbprints')
+        if not isinstance(pins, list) or not pins or any(
+            not isinstance(pin, str) or not re.fullmatch(r'[0-9A-Fa-f]{40}', pin)
+            for pin in pins
+        ):
+            raise UpdateError("Güvenilir yayıncı sertifikası tanımlı değil. Güncelleme engellendi")
+        trusted = {pin.upper() for pin in pins}
+    except (OSError, json.JSONDecodeError, TypeError, AttributeError) as exc:
+        raise UpdateError("Güvenilir yayıncı sertifikası yapılandırması okunamadı") from exc
+    script = (
+        "$ErrorActionPreference='Stop'; "
+        "$signature=Get-AuthenticodeSignature -LiteralPath $args[0]; "
+        "$thumb=if($signature.SignerCertificate){$signature.SignerCertificate.Thumbprint}else{''}; "
+        "[pscustomobject]@{status=[string]$signature.Status;thumbprint=$thumb}"
+        " | ConvertTo-Json -Compress"
+    )
+    run = runner or subprocess.run
+    try:
+        result = run(['powershell.exe', '-NoProfile', '-NonInteractive',
+                      '-Command', script, str(Path(path).resolve())],
+                     capture_output=True, text=True, timeout=20, check=False)
+        if result.returncode != 0:
+            raise UpdateError("Windows dijital imza kontrolü başlatılamadı")
+        output = json.loads(result.stdout.strip())
+        thumb = str(output.get('thumbprint') or '').upper()
+        if output.get('status') != 'Valid':
+            raise UpdateError("Kurulum dosyasının Windows dijital imzası geçersiz veya eksik")
+        if thumb not in trusted:
+            raise UpdateError("Kurulum dosyası güvenilen Kapcatch yayıncısıyla imzalanmamış")
+        return thumb
+    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError) as exc:
+        raise UpdateError("Windows dijital imza doğrulaması tamamlanamadı") from exc
 
 
 def stage_installer(update: dict, directory: str | Path, opener=None) -> Path:
