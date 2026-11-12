@@ -23,9 +23,15 @@ export function activeVideo(): HTMLVideoElement | null {
 }
 
 export function applyVideoControl(command: VideoControlCommand) {
+  if (!command || !['status','speed','volume','mute','loop','clearLoop']
+        .includes(command.action)) {
+    return {ok:false,error:'Bilinmeyen video kontrol komutu'};
+  }
   const video = activeVideo();
   if (!video) return {ok:false, error:'Bu sekmede kontrol edilebilir HTML5 video bulunamadı.'};
+  if (loop && loop.element !== video && command.action !== 'status') loop = null;
   lastVideo = video;
+  try {
   if (command.action === 'speed') {
     if (!Number.isFinite(command.value) || command.value < 0.25 || command.value > 4)
       return {ok:false, error:'Hız 0.25x ile 4x arasında olmalıdır.'};
@@ -60,6 +66,9 @@ export function applyVideoControl(command: VideoControlCommand) {
     })(),
     loop:loop?.element===video ? {start:loop.start,end:loop.end}:null,
   };
+  } catch {
+    return {ok:false,error:'Bu sitenin video oynatıcısı istenen kontrolü desteklemiyor.'};
+  }
 }
 
 export function tickVideoLoop() {
