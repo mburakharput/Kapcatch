@@ -81,7 +81,7 @@ def safe_release_url(url: str) -> bool:
         parts = urlsplit(url)
         return (parts.scheme == "https" and not parts.username and
                 not parts.password and parts.port is None and
-                parts.hostname in {"github.com", "release-assets.githubusercontent.com",
+                parts.hostname in {"api.github.com", "github.com", "release-assets.githubusercontent.com",
                                    "objects.githubusercontent.com"})
     except ValueError:
         return False
