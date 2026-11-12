@@ -1325,6 +1325,7 @@ class Kapcatch(QMainWindow):
             self.history_list.clear()
             active = completed = failed = 0
             first_progress = 0
+            unknown_progress = False
             for task in tasks:
                 state = task.get('status')
                 percent = task.get('progress')
@@ -1355,7 +1356,11 @@ class Kapcatch(QMainWindow):
                     active += 1
                     if isinstance(percent, (int, float)):
                         first_progress = int(percent)
-            self.progress.setValue(first_progress)
+                    elif state == 'downloading':
+                        unknown_progress = True
+            self.progress.setRange(0, 0 if unknown_progress else 100)
+            if not unknown_progress:
+                self.progress.setValue(first_progress)
             self.counter.setText(f'Aktif: {active}   ·   Tamamlanan: {completed}   ·   Başarısız: {failed}')
         schedule_refresh(lambda: api('/api/tasks'), tasks_done, lambda _: None)
 
