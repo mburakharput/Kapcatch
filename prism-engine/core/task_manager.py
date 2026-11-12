@@ -147,6 +147,7 @@ class TaskManager:
         self.worker_tasks: list = []
         self.active_jobs: Dict[str, asyncio.Task] = {}
         self.cancel_events: Dict[str, threading.Event] = {}
+        self.transfer_done: Dict[str, threading.Event] = {}
         self.state_file = config.CACHE_DIR.parent / "tasks.json"
         
         # MediaEngine
@@ -182,7 +183,7 @@ class TaskManager:
                         timeout=1.0
                     )
                     
-                    if task.status == TaskStatus.CANCELLED:
+                    if task.status != TaskStatus.PENDING:
                         self.queue.task_done()
                         continue
                     job = asyncio.create_task(self._execute_task(task, worker_id))
@@ -208,7 +209,7 @@ class TaskManager:
             logger.debug(f'👷 Worker {worker_id} çıktı')
     
     def _on_progress(self, task: Task, data: dict):
-        if task.status == TaskStatus.CANCELLED:
+        if task.status not in (TaskStatus.DOWNLOADING, TaskStatus.PROCESSING):
             return
         if data.get('phase'):
             task.phase = data['phase']
@@ -250,6 +251,8 @@ class TaskManager:
                 from core.http_download import download_file
                 cancel = threading.Event()
                 self.cancel_events[task.id] = cancel
+                finished = self.transfer_done.setdefault(task.id, threading.Event())
+                finished.clear()
                 loop = asyncio.get_running_loop()
                 name = Path(task.file_name or 'dosya.bin')
                 target = (Path(task.output_dir) /
@@ -257,11 +260,16 @@ class TaskManager:
                 def report(data):
                     if not cancel.is_set():
                         loop.call_soon_threadsafe(self._on_progress, task, data)
-                result = await asyncio.to_thread(
-                    download_file, task.url, target,
-                    user_confirmed=True, connections=task.http_connections,
-                    expected_sha256=task.expected_sha256, cancel=cancel,
-                    progress=report)
+                def transfer():
+                    try:
+                        return download_file(
+                            task.url, target, user_confirmed=True,
+                            connections=task.http_connections,
+                            expected_sha256=task.expected_sha256, cancel=cancel,
+                            progress=report)
+                    finally:
+                        finished.set()
+                result = await asyncio.to_thread(transfer)
                 result['platform'] = 'http'
                 result['file_count'] = 1
             else:
@@ -396,6 +404,10 @@ class TaskManager:
                 raise ValueError('Görev devam ettirilemez')
             from folder_policy import validate_folder
             task.output_dir = validate_folder(task.output_dir)
+            if task.media_type == 'file':
+                finished = self.transfer_done.get(task_id)
+                if finished and not finished.is_set():
+                    raise ValueError('Önceki HTTP aktarımı hâlâ kapatılıyor; tekrar deneyin')
             task.status = TaskStatus.PENDING
             task.phase = 'queued'
             task.message = ('HTTP: doğrulanmış parçalardan devam deneniyor' if task.media_type == 'file'
@@ -428,6 +440,9 @@ class TaskManager:
                 job.cancel()
         if job:
             await asyncio.gather(job, return_exceptions=True)
+        finished = self.transfer_done.get(task_id)
+        if finished and not await asyncio.to_thread(finished.wait, 25):
+            logger.warning('HTTP transfer thread still stopping: %s', task_id)
         return True
 
     async def pause_task(self, task_id: str) -> bool:
@@ -450,6 +465,9 @@ class TaskManager:
                 job.cancel()
         if job:
             await asyncio.gather(job, return_exceptions=True)
+        finished = self.transfer_done.get(task_id)
+        if finished and not await asyncio.to_thread(finished.wait, 25):
+            logger.warning('Paused HTTP transfer thread still stopping: %s', task_id)
         return True
 
     async def retry_task(self, task_id: str) -> dict:
