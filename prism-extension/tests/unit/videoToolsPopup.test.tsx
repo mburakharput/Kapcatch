@@ -32,6 +32,12 @@ describe('Video tools popup interactions',()=>{
       await act(async()=>speed.click());
       expect(calls.some(v=>v.type==='VIDEO_CONTROL' && v.payload.command.action==='speed'
         && v.payload.command.value===1.5)).toBe(true);
+      const tabs=Array.from(container.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+      expect(tabs.map(tab=>tab.textContent)).toEqual(['Oynatma','GIF / Kesme','Kare Yakala']);
+      expect(container.textContent).not.toContain('GIF oluştur');
+      await act(async()=>tabs[1].click());
+      expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+      expect(container.textContent).not.toContain('Oynatma hızı');
       const source=container.querySelector('select') as HTMLSelectElement;
       await act(async()=>{
         source.value='task_abc';
@@ -43,6 +49,13 @@ describe('Video tools popup interactions',()=>{
       expect(request.payload).toMatchObject({
         operation:'gif',taskId:'task_abc',userConfirmed:true,start:0,end:5,
       });
+      await act(async()=>tabs[2].click());
+      expect(container.textContent).toContain('Sayfadaki video karesini PNG kaydet');
+      expect(container.textContent).toContain('Yerel videodan PNG kare al');
+      expect(container.textContent).not.toContain('GIF oluştur');
+      await act(async()=>tabs[0].click());
+      expect(container.textContent).toContain('Oynatma hızı');
+      expect(container.textContent).not.toContain('Yerel videodan PNG kare al');
     }finally{
       await act(async()=>root.unmount());
       container.remove();
