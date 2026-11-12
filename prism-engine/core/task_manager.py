@@ -245,23 +245,45 @@ class TaskManager:
                 self.tasks[task.id] = task
             
             self._save_tasks()
-            # MediaEngine ile download
-            logger.info(f'📥 {task.id} indiriliyor: {task.url[:50]}...')
+            logger.info('📥 %s indiriliyor (%s)', task.id, urlsplit(task.url).hostname)
+            if task.media_type == 'file':
+                from core.http_download import download_file
+                cancel = threading.Event()
+                self.cancel_events[task.id] = cancel
+                loop = asyncio.get_running_loop()
+                name = Path(task.file_name or 'dosya.bin')
+                target = (Path(task.output_dir) /
+                          (name.stem + '-kapcatch-' + task.id[-8:] + name.suffix))
+                def report(data):
+                    if not cancel.is_set():
+                        loop.call_soon_threadsafe(self._on_progress, task, data)
+                result = await asyncio.to_thread(
+                    download_file, task.url, target,
+                    user_confirmed=True, connections=task.http_connections,
+                    expected_sha256=task.expected_sha256, cancel=cancel,
+                    progress=report)
+                result['platform'] = 'http'
+                result['file_count'] = 1
+            else:
+                result = await self.media_engine.download(
+                    url=task.url,
+                    page_url=task.page_url,
+                    media_type=task.media_type,
+                    format_spec=task.format_spec,
+                    output_dir=task.output_dir,
+                    output_format=task.output_format,
+                    max_height=task.max_height,
+                    audio_bitrate=task.audio_bitrate,
+                    progress_callback=lambda data: self._on_progress(task, data),
+                )
             
-            result = await self.media_engine.download(
-                url=task.url,
-                page_url=task.page_url,
-                media_type=task.media_type,
-                format_spec=task.format_spec,
-                output_dir=task.output_dir,
-                output_format=task.output_format,
-                max_height=task.max_height,
-                audio_bitrate=task.audio_bitrate,
-                progress_callback=lambda data: self._on_progress(task, data),
-            )
-            
-            if result['success']:
-                # Başarılı
+            if result['success'] and (
+                task.media_type not in ('file', 'video', 'audio') or
+                (isinstance(result.get('output_file'), str)
+                 and Path(result['output_file']).is_file()
+                 and Path(result['output_file']).stat().st_size > 0)
+            ):
+                # File-based jobs must verify their final output, not just exit code.
                 task.status = TaskStatus.COMPLETED
                 task.output_file = result.get('output_file')
                 task.file_count = result.get('file_count', 0)
@@ -279,15 +301,15 @@ class TaskManager:
             else:
                 # Hata
                 task.status = TaskStatus.FAILED
-                task.error = result.get('error', 'Unknown error')
-                task.progress = 0.0
+                task.error = result.get('error') or 'Çıktı dosyası oluşturulmadı veya doğrulanamadı'
+                task.progress = None
                 task.message = f'Hata: {task.error}'
                 logger.error(f'❌ {task.id} başarısız: {task.error}')
         
         except asyncio.CancelledError:
-            if task.status != TaskStatus.CANCELLED:
+            if task.status not in (TaskStatus.CANCELLED, TaskStatus.PAUSED):
                 task.status = TaskStatus.AWAITING
-                task.message = 'Devam Et onayı bekleniyor'
+                task.message = 'Yeniden denemek için kullanıcı onayı bekleniyor'
             else:
                 task.message = 'İptal edildi'
             logger.info(f'⏸️  {task.id} iptal edildi')
@@ -300,6 +322,7 @@ class TaskManager:
             logger.error(f'❌ {task.id} hatası: {e}', exc_info=True)
         
         finally:
+            self.cancel_events.pop(task.id, None)
             if task.status in (TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED):
                 task.completed_at = datetime.now()
             task.updated_at = datetime.now()
