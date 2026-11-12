@@ -56,6 +56,11 @@ class InstallerPipelineContract(unittest.TestCase):
         self.assertIn('ExpectedVersion',setup)
         self.assertIn('ExpectedVersion',verify)
         self.assertIn('verify_publisher_signature(path)',desktop)
+        launch=desktop.split('    def launch_verified_installer(self, path):',1)[1]
+        self.assertLess(launch.index('verify_staged_installer(path'),
+                        launch.index('verify_publisher_signature(path)'))
+        self.assertLess(launch.index('verify_publisher_signature(path)'),
+                        launch.index('subprocess.Popen([str(path)]'))
         self.assertIn('QTimer.singleShot(10000, self.check_release)',desktop)
         self.assertEqual(build.count('function Sign-KapcatchPayload'),1)
 
