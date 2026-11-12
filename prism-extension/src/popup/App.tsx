@@ -17,12 +17,13 @@ import { TabBar } from './components/TabBar';
 import { MediaTab } from './components/MediaTab';
 import { DownloadsTab } from './components/DownloadsTab';
 import { SettingsTab } from './components/SettingsTab';
+import { VideoToolsTab } from './components/VideoToolsTab';
 import { QualityPicker } from './components/QualityPicker';
 import type { MediaItem, DownloadTask, UserSettings } from '../shared/types';
 import { DEFAULT_SETTINGS } from '../shared/types';
 import styles from './styles/App.module.css';
 
-type Tab = 'media' | 'downloads' | 'settings';
+type Tab = 'media' | 'downloads' | 'tools' | 'settings';
 
 export function App(): React.ReactElement {
   const [activeTab, setActiveTab] = useState<Tab>('media');
@@ -227,6 +228,7 @@ export function App(): React.ReactElement {
         {activeTab === 'downloads' && (
           <DownloadsTab downloads={downloads} history={history} />
         )}
+        {activeTab === 'tools' && <VideoToolsTab tabId={tabId} />}
         {activeTab === 'settings' && (
           <SettingsTab settings={settings} onSave={handleSaveSettings} />
         )}
