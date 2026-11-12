@@ -42,6 +42,8 @@ DisableProgramGroupPage=yes
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 
 [Files]
+; Preflight runs before copying any DLL. Never install over active transfers.
+Source: "upgrade-guard.ps1"; Flags: dontcopy
 Source: "..\build-windows\motor\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "..\build-windows\desktop\Kapcatch.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build-windows\extension\*"; DestDir: "{app}\extension"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -61,6 +63,26 @@ Name: "{autodesktop}\Kapcatch"; Filename: "{app}\Kapcatch.exe"; Tasks: desktopic
 Filename: "{app}\Kapcatch.exe"; Parameters: "{code:BrowserSetupArgs}"; Description: "Kapcatch’i aç"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+  Parameters: String;
+  PowerShellExe: String;
+begin
+  Result := '';
+  ExtractTemporaryFile('upgrade-guard.ps1');
+  PowerShellExe := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  Parameters := '-NoProfile -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\upgrade-guard.ps1') + '" -InstallDir "' +
+    ExpandConstant('{app}') + '"';
+  if not Exec(PowerShellExe, Parameters, '', SW_HIDE,
+              ewWaitUntilTerminated, ResultCode) then
+    Result := 'Kapcatch güvenlik ön denetimi başlatılamadı. Kurulum iptal edildi.'
+  else if ResultCode <> 0 then
+    Result := 'Aktif indirme, kilitli süreç veya yedekleme sorunu nedeniyle güncelleme engellendi. ' +
+      'Kapcatch indirmelerini tamamlayıp motoru kapatın ve tekrar deneyin.';
+end;
+
 function BrowserSetupArgs(Param: String): String;
 begin
   Result := '';
