@@ -79,6 +79,30 @@ oluşturur. Çıktı: `release/Kapcatch-Setup-0.4.0-RC1.exe`.
 Chrome/Edge eklentilerini etkinleştirmek için tarayıcının güvenlik onayları
 kullanıcıya aittir; otomatik atlanmaz.
 
+## PackPilot ile Ed25519 imzalı güncelleme
+
+Kapcatch 0.4 güncellemesi `release-config.json` üzerinden PackPilot'ın ortak
+yayın kanalıyla eşleşir. PackPilot'ın imzaladığı
+`Kapcatch-manifest.json` ve `Kapcatch-manifest.json.sig` doğrulanmadan
+GitHub Setup dosyası kabul edilmez. Yalnızca `Kapcatch-vX.Y.Z` kararlı
+etiketleri değerlendirilir; başka uygulamaların sürümleri yok sayılır.
+Windows Authenticode ile Ed25519 manifest imzası ayrı güvenlik
+mekanizmalarıdır; EXE için Windows sertifikası zorunlu değildir.
+
+**PackPilot'ın gerçek Ed25519 açık anahtarını**
+`release-config.json` içindeki `signing_public_key` alanıyla eşleştir.
+Özel anahtar `release.key` kesinlikle kaynak koduna, kurucuya ve
+GitHub'a eklenmez. Anahtar boşsa kaynak regresyonları yapılabilir
+ama normal Windows paketleme **açık hata vererek durur**.
+Yalnızca kullanıcı bilgisayarındaki yerel imzasız deneme için
+`-AllowUnsignedLocalBuild` parametresi vardır ve bu tür paketler
+güncelleme kanalı için yayımlanamaz.
+
+PackPilot'ın oluşturduğu gerçek Setup, manifest ve .sig üçlüsü,
+`installer/verify_packpilot_release.py` ile bağımsız kontrol edilebilir.
+Ayrıntılar: `docs/SIGNED-UPDATES.md`. Yeni Windows kaynak testleri:
+`installer/verify-source.ps1`.
+
 ## Kapcatch 0.4.0 RC1 — Kaynak doğrulaması (Actions kullanılmaz)
 
 0.4.0 geliştirmeleri `feature/kapcatch-04-integrated-media` dalında birleştirilmiştir.
