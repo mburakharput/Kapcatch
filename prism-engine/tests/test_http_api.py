@@ -45,6 +45,38 @@ class HttpApiTests(unittest.TestCase):
         retried=self.client.post(f"/api/task/{task_id}/retry",json={"user_confirmed":True})
         self.assertEqual(retried.status_code,200,retried.text)
         self.assertNotEqual(retried.json()["id"],task_id)
+    def test_queue_move_requires_token_and_explicit_confirmation(self):
+        created=self.manager.tasks
+        task_url="https://example.com/archive.zip"
+        payload={"user_confirmed":True,"url":task_url,"media_type":"file",
+                 "output_dir":self.folder}
+        # Anonymous queue operations must never be accepted.
+        self.client.headers["X-Prism-Token"]="test-token"
+        task=self.client.post("/api/task",json=payload).json()
+        route=f"/api/task/{task['id']}/move"
+        self.assertEqual(self.client.post(route,json={"direction":"first"}).status_code,409)
+        self.assertEqual(self.client.post(route,json={
+            "user_confirmed":True,"direction":"sideways"}).status_code,409)
+        result=self.client.post(route,json={"user_confirmed":True,"direction":"first"})
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertEqual(result.json()["queue_position"],1)
+        self.assertIn(task["id"],created)
+
+    def test_concurrency_changes_only_with_confirmation_and_when_idle(self):
+        self.client.headers["X-Prism-Token"]="test-token"
+        route="/api/settings/concurrency"
+        self.assertEqual(self.client.get(route).json()["workers"],1)
+        self.assertEqual(self.client.post(route,json={"workers":3}).status_code,409)
+        result=self.client.post(route,json={"user_confirmed":True,"workers":3})
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertEqual(self.manager.workers_count,3)
+        data={"user_confirmed":True,"media_type":"video",
+              "url":"https://www.youtube.com/watch?v=abc","output_dir":self.folder}
+        self.assertEqual(self.client.post("/api/task",json=data).status_code,200)
+        refused=self.client.post(route,json={"user_confirmed":True,"workers":2})
+        self.assertEqual(refused.status_code,409)
+        self.assertEqual(self.manager.workers_count,3)
+
     def test_bad_connection_count_rejected(self):
         self.client.headers["X-Prism-Token"]="test-token"
         for count in (0,9,-1):
