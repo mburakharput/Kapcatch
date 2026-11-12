@@ -76,7 +76,7 @@ try {
   }
   Push-Location .\prism-engine
   try {
-    $suite = @('tests.test_persistence_regression','tests.test_http_download',
+    $suite = @('tests.test_main_startup','tests.test_persistence_regression','tests.test_http_download',
                'tests.test_http_task_integration','tests.test_http_api',
                'tests.test_format_variants',
                'tests.test_ytdlp_command_fix',
