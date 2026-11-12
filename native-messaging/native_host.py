@@ -13,7 +13,7 @@ ROOT = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) el
 TOKEN = Path(os.environ.get('KLIPIVO_HOME', str(Path.home() / '.prism'))) / 'engine-token'
 PORT = int(os.environ.get('KLIPIVO_PORT', '9999'))
 BASE = f'http://127.0.0.1:{PORT}'
-BRIDGE_PROTOCOL_VERSION = 6
+BRIDGE_PROTOCOL_VERSION = 7
 
 def request(method, route, payload=None):
     if not route.startswith('/api/'):
@@ -71,6 +71,10 @@ def dispatch(msg):
         if msg.get('userConfirmed') is not True:
             raise ValueError('Video düzenleme için kullanıcı onayı gerekli')
         from video_tools import process_video
+        if msg.get('sourceMode') == 'social':
+            from social_video_tools import process_social_video
+            download_dir = dispatch({'type': 'default_folder'})['path']
+            return process_social_video(msg, output_dir=Path(download_dir))
         task_id = msg.get('taskId')
         if task_id is not None:
             if (not isinstance(task_id, str) or len(task_id) > 128 or
@@ -98,7 +102,7 @@ def dispatch(msg):
         # Protected endpoint ensures the bridge and motor both work
         health = request('GET','/api/health')
         if isinstance(health, dict):
-            return {**health, 'bridge_protocol_version': BRIDGE_PROTOCOL_VERSION, 'supports_formats': True, 'supports_media_snapshots': True, 'supports_video_tools': True}
+            return {**health, 'bridge_protocol_version': BRIDGE_PROTOCOL_VERSION, 'supports_formats': True, 'supports_media_snapshots': True, 'supports_video_tools': True, 'supports_social_video_tools': True}
         return health
     if kind == 'bridge_info':
         return {'bridge_protocol_version': BRIDGE_PROTOCOL_VERSION, 'supports_formats': True,
