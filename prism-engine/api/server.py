@@ -41,6 +41,9 @@ class DownloadRequest(BaseModel):
     max_height: Optional[int] = None
     audio_bitrate: Optional[int] = None
     page_url: Optional[str] = None  # Gerçek sayfa URL'si (YouTube gibi korumalı siteler için)
+    file_name: Optional[str] = None
+    http_connections: int = 4
+    expected_sha256: Optional[str] = None
 
 
 class TaskResponse(BaseModel):
@@ -58,7 +61,7 @@ class TaskResponse(BaseModel):
     page_url: Optional[str] = None
     status: str
     phase: str
-    progress: float  # 0-100
+    progress: Optional[float] = None  # None = toplam bilinmiyor, yüzde üretme
     bytes_received: Optional[int] = None
     total_bytes: Optional[int] = None
     message: str
@@ -194,7 +197,11 @@ def create_app(task_manager: TaskManager) -> FastAPI:
                 raise HTTPException(status_code=409, detail='İndir onayı gerekli')
             if task_manager.updating:
                 raise HTTPException(status_code=409, detail='Güncelleme sürüyor')
-            logger.info(f'📥 Download başlatılıyor: {req.url[:60]}...')
+            if req.media_type not in ('video','audio','image','carousel','file'):
+                raise HTTPException(422, 'Desteklenmeyen indirme türü')
+            from urllib.parse import urlsplit
+            logger.info('📥 Onaylı indirme: %s (%s)',
+                        req.media_type, urlsplit(req.url).hostname)
             
             # Task oluştur (page_url'i iletilir)
             task = await task_manager.create_task(
@@ -207,6 +214,9 @@ def create_app(task_manager: TaskManager) -> FastAPI:
                 max_height=req.max_height,
                 audio_bitrate=req.audio_bitrate,
                 title=req.title,
+                file_name=req.file_name,
+                http_connections=req.http_connections,
+                expected_sha256=req.expected_sha256,
             )
             
             logger.info(f'✅ Task oluşturuldu: {task.id}')
@@ -292,6 +302,23 @@ def create_app(task_manager: TaskManager) -> FastAPI:
             raise HTTPException(409, 'Devam Et onayı gerekli')
         try:
             return await task_manager.resume_task(task_id)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+
+    @app.post('/api/task/{task_id}/pause')
+    async def pause_task(task_id: str, req: dict):
+        if req.get('user_confirmed') is not True:
+            raise HTTPException(409, 'Duraklatma için kullanıcı onayı gerekli')
+        if not await task_manager.pause_task(task_id):
+            raise HTTPException(409, 'Bu indirme gerçek duraklatmayı desteklemiyor')
+        return {'ok': True, 'task_id': task_id, 'status': 'paused'}
+
+    @app.post('/api/task/{task_id}/retry')
+    async def retry_task(task_id: str, req: dict):
+        if req.get('user_confirmed') is not True:
+            raise HTTPException(409, 'Yeniden indirme için kullanıcı onayı gerekli')
+        try:
+            return await task_manager.retry_task(task_id)
         except ValueError as exc:
             raise HTTPException(409, str(exc))
 
