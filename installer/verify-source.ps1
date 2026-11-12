@@ -20,8 +20,8 @@ try {
     [System.Management.Automation.Language.Parser]::ParseFile(
         $sourceScript.FullName,[ref]$tokens,[ref]$parseErrors) | Out-Null
     if ($parseErrors.Count -gt 0) {
-      throw ("PowerShell syntax failed: " + $sourceScript.Name + " - " +
-             ($parseErrors | ForEach-Object { $_.Message }) -join '; ')
+      $details = ($parseErrors | ForEach-Object { $_.Message }) -join '; '
+      throw "PowerShell syntax failed: $($sourceScript.Name) - $details"
     }
   }
   if ($InstallDependencies) {
