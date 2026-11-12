@@ -98,6 +98,9 @@ $releaseMetadata = Get-Content -LiteralPath (Join-Path $root 'RELEASE-INFO.json'
 if ([string]$releaseMetadata.version -notmatch '^\d+\.\d+\.\d+(-rc\d+)?$') {
     throw 'RELEASE-INFO.json has an invalid version'
 }
+$releaseVersion=[string]$releaseMetadata.version
+$setupBase='Kapcatch-Setup-' + ($releaseVersion -replace '-rc([0-9]+)$','-RC$1')
+$sourceBase='Kapcatch-' + ($releaseVersion -replace '-rc([0-9]+)$','-RC$1') + '-Source.zip'
 $versionPath = Join-Path $signerDir 'app-version.json'
 @{version=[string]$releaseMetadata.version} | ConvertTo-Json -Depth 2 |
     Set-Content -LiteralPath $versionPath -Encoding UTF8
@@ -138,7 +141,7 @@ foreach ($item in $manifestFiles.GetEnumerator()) {
   }
   $payloadHashes[$item.Key] = (Get-FileHash -LiteralPath $item.Value -Algorithm SHA256).Hash.ToLowerInvariant()
 }
-$manifest = [ordered]@{ version='0.4.0-rc1'; files=$payloadHashes }
+$manifest = [ordered]@{ version=$releaseVersion; files=$payloadHashes }
 $manifestPath = Join-Path $target 'motor\kapcatch-component-manifest.json'
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding utf8
 Write-Host "Built outputs in $target" -ForegroundColor Green
@@ -149,18 +152,27 @@ if(!$compiler) {
   $compiler = $standard | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 } else { $compiler = $compiler.Source }
 if($compiler) {
-  & $compiler (Join-Path $root 'installer\Kapcatch-Windows.iss')
-  if ($LASTEXITCODE -ne 0) {throw 'Inno Setup package build failed'}
-  Write-Host "Windows installer: $root\release\Kapcatch-Setup-0.4.0-RC1.exe" -ForegroundColor Green
+  $previousVersion=$env:KAPCATCH_RELEASE_VERSION
+  $previousBase=$env:KAPCATCH_SETUP_BASENAME
+  try {
+    $env:KAPCATCH_RELEASE_VERSION=$releaseVersion
+    $env:KAPCATCH_SETUP_BASENAME=$setupBase
+    & $compiler (Join-Path $root 'installer\Kapcatch-Windows.iss')
+    if ($LASTEXITCODE -ne 0) {throw 'Inno Setup package build failed'}
+  } finally {
+    $env:KAPCATCH_RELEASE_VERSION=$previousVersion
+    $env:KAPCATCH_SETUP_BASENAME=$previousBase
+  }
+  Write-Host "Windows installer: $root\release\$setupBase.exe" -ForegroundColor Green
 } else {
   throw 'Inno Setup 6 not found. The release installer was not created.'
 }
 
 # Sign the final installer before calculating release SHA-256 sums.
-Sign-KapcatchPayload (Join-Path $root 'release\Kapcatch-Setup-0.4.0-RC1.exe')
+Sign-KapcatchPayload (Join-Path $root "release\$setupBase.exe")
 # Local deliverables only. This does not publish a GitHub release.
 $releasePath=Join-Path $root 'release'
-$setupPath=Join-Path $releasePath 'Kapcatch-Setup-0.4.0-RC1.exe'
+$setupPath=Join-Path $releasePath "$setupBase.exe"
 if (!(Test-Path -LiteralPath $setupPath -PathType Leaf)) {
   throw 'Setup EXE was not produced; release evidence cannot be created.'
 }
@@ -171,7 +183,7 @@ if (Test-Path -LiteralPath $extensionRelease) {
 Copy-Item -LiteralPath (Join-Path $target 'extension') -Destination $extensionRelease -Recurse -Force
 $git=Get-Command git.exe -ErrorAction SilentlyContinue
 if (!$git) { throw 'Git required for complete tracked source ZIP archive.' }
-$sourceZip=Join-Path $releasePath 'Kapcatch-0.4.0-RC1-Source.zip'
+$sourceZip=Join-Path $releasePath $sourceBase
 Push-Location $root
 try {
   & $git.Source archive --format=zip "--output=$sourceZip" HEAD
@@ -188,11 +200,11 @@ $shaEntries=@(foreach($item in $artifacts) {
 })
 $shaEntries | Set-Content -LiteralPath (Join-Path $releasePath 'SHA256SUMS.txt') -Encoding ASCII
 $info=Get-Content -LiteralPath (Join-Path $root 'RELEASE-INFO.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$info.status='0.4.0-rc1-local-build-awaiting-windows-acceptance'
+$info.status="$releaseVersion-local-build-awaiting-windows-acceptance"
 $info.installer.built=$true
 $info.installer.sha256=(Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $info.installer.bytes=(Get-Item -LiteralPath $setupPath).Length
 $info | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $releasePath 'RELEASE-INFO.json') -Encoding UTF8
-Write-Host "Local RC1 deliverables and SHA256SUMS.txt: $releasePath" -ForegroundColor Green
+Write-Host "Local $releaseVersion deliverables and SHA256SUMS.txt: $releasePath" -ForegroundColor Green
 Write-Host 'Do not publish until Windows installer, rollback and browser acceptance pass.' -ForegroundColor Yellow
 
