@@ -139,6 +139,24 @@ class HttpDownloadTests(unittest.TestCase):
         self.assertEqual(outcome["resumed_bytes"],0)
         self.assertEqual(self.target.read_bytes(),DATA)
 
+    def test_weak_etag_is_not_trusted_for_byte_resume(self):
+        Handler.etag='W/"unstable-v1"'
+        sections=_segments(len(DATA),3)
+        partial=self.target.with_name(self.target.name+".kapcatch.part")
+        state=self.target.with_name(self.target.name+".kapcatch.resume.json")
+        with partial.open("wb") as f:
+            f.write(DATA[:sections[0][1]+1])
+            f.truncate(len(DATA))
+        state.write_text(json.dumps({
+            "url":self.url,"size":len(DATA),"etag":Handler.etag,
+            "last_modified":None,"segments":[list(x) for x in sections],
+            "completed":[0],
+            "segment_sha256":{"0":hashlib.sha256(DATA[:sections[0][1]+1]).hexdigest()},
+        }),encoding="utf-8")
+        result=self.transfer(connections=3)
+        self.assertEqual(result["resumed_bytes"],0)
+        self.assertEqual(self.target.read_bytes(),DATA)
+
     def test_changed_etag_restarts_range_instead_of_reusing(self):
         sections=_segments(len(DATA),3)
         partial=self.target.with_name(self.target.name+".kapcatch.part")
