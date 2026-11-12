@@ -65,7 +65,7 @@ class NativeHostTests(unittest.TestCase):
             self.assertEqual(result,{"ok":True})
             request.assert_called_once_with("GET","/api/task/task_123")
             self.assertTrue(callable(process.call_args.kwargs["choose_file"]))
-            self.assertEqual(str(process.call_args.kwargs["choose_file"]()),"C:/Downloads/clip.mp4")
+            self.assertEqual(process.call_args.kwargs["choose_file"](), Path("C:/Downloads/clip.mp4"))
 
     def test_bad_task_identifier_rejected(self):
         with patch.object(native_host,"request") as request:
