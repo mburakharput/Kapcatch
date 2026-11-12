@@ -10,7 +10,7 @@ import { pageVideo } from './connectors/pageVideo';
 import { DomDetector } from './detectors/domDetector';
 import { NetworkObserver } from './detectors/networkObserver';
 import { ConnectorRegistry } from './connectors/registry';
-import type { MediaItem, Message, ScanPagePayload } from '../shared/types';
+import type { MediaItem, Message } from '../shared/types';
 import { presentMedia } from '../shared/mediaPresentation';
 import { isSameMedia } from '../shared/utils';
 
@@ -130,7 +130,7 @@ networkObserver.start();
 
 // Background'dan gelen mesajları dinle
 chrome.runtime.onMessage.addListener(
-  (message: Message<ScanPagePayload>, _sender, sendResponse) => {
+  (message: Message, _sender, sendResponse) => {
     if (message.type === 'VIDEO_CONTROL') {
       sendResponse(applyVideoControl(message.payload as VideoControlCommand));
       return false;
