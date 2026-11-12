@@ -53,6 +53,11 @@ export function applyVideoControl(command: VideoControlCommand) {
     speed:video.playbackRate, volume:video.volume, muted:video.muted,
     currentTime:video.currentTime,
     duration:Number.isFinite(video.duration)?video.duration:null,
+    rect: (() => {
+      const r=video.getBoundingClientRect();
+      return {x:r.left,y:r.top,width:r.width,height:r.height,
+              viewportWidth:window.innerWidth,viewportHeight:window.innerHeight};
+    })(),
     loop:loop?.element===video ? {start:loop.start,end:loop.end}:null,
   };
 }
