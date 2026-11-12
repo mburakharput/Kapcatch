@@ -45,7 +45,35 @@ class NativeHostTests(unittest.TestCase):
             request.assert_called_once_with("POST", "/api/media/snapshot", snapshot)
         info = native_host.dispatch({"type": "bridge_info"})
         self.assertTrue(info["supports_media_snapshots"])
-        self.assertEqual(info["bridge_protocol_version"], 5)
+        self.assertEqual(info["bridge_protocol_version"], 6)
+
+    def test_video_tool_never_runs_without_confirmation(self):
+        from unittest.mock import patch
+        with patch("video_tools.process_video") as process:
+            with self.assertRaises(ValueError):
+                native_host.dispatch({"type":"video_tool","operation":"gif","start":0,
+                                      "end":2,"fps":12,"width":480})
+            process.assert_not_called()
+
+    def test_completed_download_can_be_edited_without_arbitrary_path_input(self):
+        with patch.object(native_host,"request",return_value={
+            "id":"task_123","status":"completed","media_type":"video",
+            "output_file":"C:/Downloads/clip.mp4"
+        }) as request, patch("video_tools.process_video",return_value={"ok":True}) as process:
+            result=native_host.dispatch({"type":"video_tool","taskId":"task_123",
+              "operation":"gif","userConfirmed":True,"start":0,"end":2,"fps":12,"width":480})
+            self.assertEqual(result,{"ok":True})
+            request.assert_called_once_with("GET","/api/task/task_123")
+            self.assertTrue(callable(process.call_args.kwargs["choose_file"]))
+            self.assertEqual(str(process.call_args.kwargs["choose_file"]()),"C:/Downloads/clip.mp4")
+
+    def test_bad_task_identifier_rejected(self):
+        with patch.object(native_host,"request") as request:
+            with self.assertRaises(ValueError):
+                native_host.dispatch({"type":"video_tool","taskId":"../bad",
+                  "operation":"gif","userConfirmed":True,"start":0,"end":2,
+                  "fps":12,"width":480})
+            request.assert_not_called()
 
     def test_dispatch_rejects_unknown(self):
         with self.assertRaises(ValueError):
