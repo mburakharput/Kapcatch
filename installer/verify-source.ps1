@@ -23,6 +23,7 @@ try {
     '.\desktop\media_cards.py',
     '.\desktop\task_cards.py',
     '.\desktop\verified_updates.py',
+    '.\desktop\app_version.py',
     '.\desktop\installation_doctor.py',
     '.\desktop\engine_updates.py',
     '.\prism-engine\core\yt_dlp_sidecar.py',
