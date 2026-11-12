@@ -146,15 +146,39 @@ def api(path: str, payload=None, timeout=12):
 
 
 def settings_read():
-    try:
-        return json.loads(SETTINGS.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
+    for path in (SETTINGS, SETTINGS.with_suffix('.json.bak')):
+        try:
+            result=json.loads(path.read_text(encoding='utf-8'))
+            if isinstance(result,dict):
+                return result
+        except (OSError,ValueError,TypeError):
+            continue
+    return {}
 
 
 def settings_save(settings):
+    """Durable desktop preferences; browser IDs survive interrupted saves."""
+    if not isinstance(settings,dict):
+        raise ValueError('Masaüstü ayarları geçersiz')
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding='utf-8')
+    tmp=SETTINGS.with_suffix('.json.tmp')
+    backup=SETTINGS.with_suffix('.json.bak')
+    if SETTINGS.is_file():
+        try:
+            previous=json.loads(SETTINGS.read_text(encoding='utf-8'))
+            if isinstance(previous,dict):
+                import shutil
+                shutil.copy2(SETTINGS,backup)
+        except (OSError,ValueError,TypeError):
+            pass
+    try:
+        with tmp.open('w',encoding='utf-8') as stream:
+            json.dump(settings,stream,ensure_ascii=False,indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp,SETTINGS)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def browser_executable(browser):
