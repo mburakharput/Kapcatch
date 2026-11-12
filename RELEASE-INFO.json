@@ -1,8 +1,8 @@
 {
   "product": "Kapcatch",
   "version": "0.4.0-rc1",
-  "date": "2026-11-12",
-  "status": "0.4.0-rc1-stability-hardening-in-progress",
+  "date": "2026-11-13",
+  "status": "0.4.0-rc1-stability-fixes-pending-windows-acceptance",
   "platform": "Windows x64",
   "components": {
     "desktop": "0.4.0",
@@ -19,18 +19,19 @@
     "bytes": null
   },
   "checks": {
-    "sourceCi": "pending-final-regression",
-    "browserLiveAcceptance": "pending",
-    "installerWindowsAcceptance": "pending",
-    "latestSourceRegression": "not-yet-executed-on-user-windows",
+    "sourceCi": "pending-windows-execution-after-new-changes",
+    "browserLiveAcceptance": "not-run",
+    "installerWindowsAcceptance": "not-run",
+    "latestSourceRegression": "not-yet-run-after-stability-hotfixes",
     "repositoryStructuralChecks": "22 of 22 passed",
     "githubActions": "disabled-by-request",
-    "windowsSourceSmoke": "pending-user-local-test",
+    "windowsSourceSmoke": "pending",
     "videoToolsStructuralChecks": "20 passed",
     "videoToolsFfmpegCommands": "three formats verified on synthetic sample",
     "videoToolsWindowsAcceptance": "not-run",
     "extensionLiveAcceptance": "not-run",
-    "protocolContract": "canonical-v7-source-checked-windows-pending"
+    "protocolContract": "canonical-v7-source-checked-windows-pending",
+    "stabilityFixes": "startup-worker-order;isolated-installer-health;sha256-resume;symlink-guard;queue-order;worker-settings"
   },
   "constraints": [
     "Only user-confirmed downloads",
@@ -43,10 +44,21 @@
     "videoTools": {
       "playback": "speed-volume-mute-ab-loop",
       "frame": "tab-screenshot-and-ffmpeg-local-extract",
-      "gif": "ffmpeg-local-source-or-completed-download",
-      "clip": "ffmpeg-mp4-local-source-or-completed-download",
+      "gif": "ffmpeg-local-completed-or-supported-social-excerpt-pending-live-acceptance",
+      "clip": "ffmpeg-local-completed-or-supported-social-excerpt-pending-live-acceptance",
       "nativeProtocol": 7,
       "userConfirmed": true
+    },
+    "httpFileDownload": {
+      "rangeConnections": "1-8",
+      "resume": "validated-segment-hashes",
+      "completion": "verified-length-and-optional-sha256",
+      "userConfirmed": true
+    },
+    "queue": {
+      "pendingReorder": true,
+      "concurrentWorkers": "1-8-saved",
+      "unconfirmedRestart": "blocked"
     }
   }
 }
