@@ -156,12 +156,12 @@ async function handleMessage(
       }
       case 'VIDEO_TOOL': {
         const p = message.payload as {operation?:'gif'|'clip'|'frame';start?:number;
-          end?:number;fps?:number;width?:number;userConfirmed?:boolean};
+          end?:number;fps?:number;width?:number;taskId?:string;userConfirmed?:boolean};
         if (!p || p.userConfirmed !== true)
           throw new Error('Video düzenleme için kullanıcı onayı gerekli');
         sendResponse({result:await nativeMessenger.videoTool(
           p.operation as 'gif'|'clip'|'frame', Number(p.start), Number(p.end),
-          Number(p.fps), Number(p.width))});
+          Number(p.fps), Number(p.width), p.taskId)});
         break;
       }
 
