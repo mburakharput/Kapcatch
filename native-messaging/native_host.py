@@ -67,6 +67,9 @@ def dispatch(msg):
             downloads = winreg.QueryValueEx(key, '{374DE290-123F-4565-9164-39C4925E467B}')[0]
         from folder_policy import validate_folder
         return {'path': validate_folder(os.path.expandvars(downloads))}
+    if kind == 'video_tool':
+        from video_tools import process_video
+        return process_video(msg)
     if kind == 'archive_images':
         from image_archive import archive_images
         return archive_images(msg)
@@ -80,7 +83,7 @@ def dispatch(msg):
         # Protected endpoint ensures the bridge and motor both work
         health = request('GET','/api/health')
         if isinstance(health, dict):
-            return {**health, 'bridge_protocol_version': BRIDGE_PROTOCOL_VERSION, 'supports_formats': True, 'supports_media_snapshots': True}
+            return {**health, 'bridge_protocol_version': BRIDGE_PROTOCOL_VERSION, 'supports_formats': True, 'supports_media_snapshots': True, 'supports_video_tools': True}
         return health
     if kind == 'bridge_info':
         return {'bridge_protocol_version': BRIDGE_PROTOCOL_VERSION, 'supports_formats': True,
