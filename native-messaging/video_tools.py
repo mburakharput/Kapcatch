@@ -89,7 +89,7 @@ def build_ffmpeg_command(ffmpeg: Path, source: Path, output: Path, operation: st
     ]
 
 
-def process_video(message: dict, *, choose_file=None, runner=None, binary=None):
+def process_video(message: dict, *, choose_file=None, runner=None, binary=None, output_dir=None):
     operation, start, end, fps, width = validate_edit_request(message)
     source = (choose_file or select_video_file)()
     if source is None:
@@ -110,7 +110,10 @@ def process_video(message: dict, *, choose_file=None, runner=None, binary=None):
     ext = {"gif": ".gif", "clip": ".mp4", "frame": ".png"}[operation]
     # Unique filename avoids overwriting any existing user media.
     filename = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", source.stem)[:75]
-    destination = source.parent / f"{filename}-kapcatch-{uuid.uuid4().hex[:8]}{ext}"
+    folder = Path(output_dir).resolve() if output_dir is not None else source.parent
+    if not folder.is_dir() or folder.is_symlink():
+        raise ValueError("Kayıt klasörü bulunamadı")
+    destination = folder / f"{filename}-kapcatch-{uuid.uuid4().hex[:8]}{ext}"
     command = build_ffmpeg_command(ffmpeg, source, destination, operation, start, end, fps, width)
     try:
         finished = (runner or subprocess.run)(
