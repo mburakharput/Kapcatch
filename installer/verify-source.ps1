@@ -30,7 +30,8 @@ try {
     '.\prism-engine\core\media_snapshot.py',
     '.\prism-engine\core\image_download.py',
     '.\prism-engine\core\media_engine.py',
-    '.\native-messaging\native_host.py'
+    '.\native-messaging\native_host.py',
+    '.\native-messaging\video_tools.py'
   )
   python -m py_compile @pythonFiles
   if ($LASTEXITCODE -ne 0) { throw 'Python syntax check failed' }
@@ -48,6 +49,7 @@ try {
     'test_yt_dlp_sidecar.py',
     'test_engine_updates.py',
     'test_task_title_contract.py',
+    'test_video_tools.py',
     'test_qt_worker_shutdown.py'
   )
   foreach ($name in $rootPatterns) {
