@@ -17,6 +17,7 @@ class HttpApiTests(unittest.TestCase):
         self.enterContext(patch("core.http_download.validate_public_url",side_effect=lambda u:u))
         self.manager=TaskManager(workers=1)
         self.manager.state_file=Path(self.folder)/"tasks.json"
+        self.manager.workers_file=Path(self.folder)/"worker-preferences.json"
         self.client=TestClient(create_app(self.manager))
     def test_auth_confirmation_pause_resume_and_retry(self):
         data={"media_type":"file","url":"https://example.com/archive.zip",
