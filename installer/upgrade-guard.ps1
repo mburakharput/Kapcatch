@@ -65,6 +65,18 @@ try {
     $backup = Join-Path $backupRoot ('before-upgrade-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8))
     New-Item -ItemType Directory -Path $backup -Force | Out-Null
     Copy-Item -Path (Join-Path $install '*') -Destination $backup -Recurse -Force -ErrorAction Stop
+    # A successful preflight must leave a durable recovery pointer.
+    # Setup commits this pointer only after component+health verification.
+    $marker = Join-Path $backupRoot 'pending-upgrade.json'
+    $pending = @{ install_dir = $install; backup_dir = $backup;
+                  recorded_utc = [DateTime]::UtcNow.ToString('o') }
+    $tempMarker = $marker + '.tmp'
+    try {
+        $pending | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $tempMarker -Encoding UTF8
+        Move-Item -LiteralPath $tempMarker -Destination $marker -Force
+    } finally {
+        Remove-Item -LiteralPath $tempMarker -Force -ErrorAction SilentlyContinue
+    }
     Write-Host "Previous Kapcatch payload backed up: $backup"
     exit 0
 } catch {
