@@ -1,5 +1,6 @@
 """Offline regression tests; no network calls or Windows executables."""
 import asyncio
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,6 +34,38 @@ class PersistenceTests(unittest.IsolatedAsyncioTestCase):
         finally:
             replacement.shutdown()
             await asyncio.gather(*replacement.worker_tasks, return_exceptions=True)
+
+    async def test_corrupt_record_does_not_hide_other_history(self):
+        manager=self.manager()
+        first=await manager.create_task(
+            'https://example.com/a.mp4','video',output_dir=self.temp.name)
+        second=await manager.create_task(
+            'https://example.com/b.mp4','video',output_dir=self.temp.name)
+        snapshot=json.loads(self.path.read_text(encoding='utf-8'))
+        snapshot.insert(1,{'id':'task_'+'a'*32,
+                           'url':'https://example.com/bad',
+                           'media_type':'video',
+                           'status':'corrupt-status',
+                           'created_at':'invalid-date'})
+        self.path.write_text(json.dumps(snapshot),encoding='utf-8')
+        restored=self.manager()
+        restored._restore_tasks()
+        self.assertEqual(len(restored.tasks),2)
+        self.assertEqual(restored.get_task(first.id).status,TaskStatus.AWAITING)
+        self.assertEqual(restored.get_task(second.id).status,TaskStatus.AWAITING)
+        self.assertEqual(restored.queue.qsize(),0)
+
+    async def test_corrupted_primary_snapshot_uses_backup(self):
+        manager=self.manager()
+        task=await manager.create_task(
+            'https://example.com/a.mp4','video',output_dir=self.temp.name)
+        # Every subsequent save creates a durable previous-generation backup.
+        manager._save_tasks()
+        self.path.write_text('{"broken":',encoding='utf-8')
+        restored=self.manager()
+        restored._restore_tasks()
+        self.assertIn(task.id,restored.tasks)
+        self.assertEqual(restored.get_task(task.id).status,TaskStatus.AWAITING)
 
     async def test_terminal_task_not_requeued(self):
         m = self.manager()
