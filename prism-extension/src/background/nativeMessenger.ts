@@ -24,16 +24,29 @@ export class NativeMessenger {
     });
   }
 
+  private async requireCompatible():Promise<void> {
+    try {
+      const info=await this.send({type:'bridge_info'});
+      if (info?.bridge_protocol_version !== bridgeContract.protocolVersion) {
+        throw new Error(bridgeContract.compatibilityError);
+      }
+    } catch {
+      throw new Error(bridgeContract.compatibilityError);
+    }
+  }
+
   publishMedia(snapshot: {items: unknown[]; pageUrl: string; pageTitle: string}) {
     // Passive metadata only: this method does not issue a download command.
     return this.send({type: 'media_snapshot', snapshot});
   }
 
-  health() { 
-    return this.send({type:'health'}); 
+  async health() {
+    await this.requireCompatible();
+    return this.send({type:'health'});
   }
 
-  startDownload(payload: StartDownloadPayload) {
+  async startDownload(payload: StartDownloadPayload) {
+    await this.requireCompatible();
     // pageUrl'i gerçek sayfa adresi olarak gönder (blob: yerine)
     return this.send({
       type:'download',
@@ -53,6 +66,7 @@ export class NativeMessenger {
   }
 
   async formats(pageUrl: string) {
+    await this.requireCompatible();
     try {
       return await this.send({type:'formats', pageUrl});
     } catch (error) {
@@ -98,19 +112,34 @@ export class NativeMessenger {
     }
   }
 
-  defaultFolder() { return this.send({type:'default_folder'}); }
-  archiveImages(images: {url:string}[], outputDir: string, title: string) {
+  async defaultFolder() {
+    await this.requireCompatible();
+    return this.send({type:'default_folder'});
+  }
+  async archiveImages(images: {url:string}[], outputDir: string, title: string) {
+    await this.requireCompatible();
     return this.send({type:'archive_images', images, outputDir, title, userConfirmed:true});
   }
-  pickFolder() { return this.send({type:'pick_folder'}); }
-  validateFolder(path: string) { return this.send({type:'validate_folder', path}); }
-  resume(taskId: string) { return this.send({type:'resume',taskId,userConfirmed:true}); }
+  async pickFolder() {
+    await this.requireCompatible();
+    return this.send({type:'pick_folder'});
+  }
+  async validateFolder(path: string) {
+    await this.requireCompatible();
+    return this.send({type:'validate_folder', path});
+  }
+  async resume(taskId: string) {
+    await this.requireCompatible();
+    return this.send({type:'resume',taskId,userConfirmed:true});
+  }
 
-  status(taskId: string) {
+  async status(taskId: string) {
+    await this.requireCompatible();
     return this.send({type:'status',taskId});
   }
 
-  cancel(taskId: string) {
+  async cancel(taskId: string) {
+    await this.requireCompatible();
     return this.send({type:'cancel',taskId});
   }
 }
