@@ -162,6 +162,9 @@ foreach ($item in $manifestFiles.GetEnumerator()) {
 $manifest = [ordered]@{ version=$releaseVersion; files=$payloadHashes }
 $manifestPath = Join-Path $target 'motor\kapcatch-component-manifest.json'
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding utf8
+# Apply the same acceptance rules used by PackPilot's independent build route.
+python (Join-Path $root 'installer\accept-build.py') --mode stage --stage $target --root $root
+if ($LASTEXITCODE -ne 0) { throw 'Shared Kapcatch/PackPilot stage acceptance failed' }
 Write-Host "Built outputs in $target" -ForegroundColor Green
 # Compile the release installer after all payload checks succeed.
 $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue

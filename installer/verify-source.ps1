@@ -34,6 +34,10 @@ try {
     } finally { Pop-Location }
   }
 
+  # Source acceptance must work before the real PackPilot key is generated.
+  python (Join-Path $root 'installer\accept-build.py') --mode source --root $root
+  if ($LASTEXITCODE -ne 0) { throw 'Shared Kapcatch/PackPilot source acceptance failed' }
+
   $pythonFiles = @(
     '.\desktop\kapcatch_qt.py',
     '.\desktop\media_cards.py',
@@ -69,6 +73,7 @@ try {
     'test_installer_pipeline_contract.py',
     'test_packpilot_contract.py',
     'test_packpilot_release_verifier.py',
+    'test_dual_build_acceptance.py',
     'test_safe_logging.py',
     'test_desktop_qt_smoke.py',
     'test_media_cards_04.py',
