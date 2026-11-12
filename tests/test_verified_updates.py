@@ -1,4 +1,4 @@
-"""Offline tests for verified update preparation (no network, no GitHub Actions)."""
+"""Offline PackPilot Ed25519 updater tests (no network or installer execution)."""
 from __future__ import annotations
 
 import hashlib
@@ -7,145 +7,202 @@ import pathlib
 import sys
 import tempfile
 import unittest
-from types import SimpleNamespace
 from unittest.mock import patch
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "desktop"))
 from app_version import installed_version
 from verified_updates import (
-    UpdateError, check_update, safe_release_url, stage_installer, verify_staged_installer,
-    verify_publisher_signature, CheckedRedirects
+    UpdateError, check_update, safe_release_url, stage_installer,
+    verify_staged_installer, CheckedRedirects, load_channel
 )
 
-
-def fixture_release(payload=b"installer-content"):
-    checksum = hashlib.sha256(payload).hexdigest()
-    return {
-        "tag_name": "v0.5.0",
-        "draft": False,
-        "prerelease": False,
-        "assets": [{
-            "name": "Kapcatch-Setup-0.5.0.exe",
-            "size": len(payload),
-            "digest": "sha256:" + checksum,
-            "browser_download_url":
-                "https://github.com/mburakharput/Kapcatch/releases/download/v0.5.0/Kapcatch-Setup-0.5.0.exe"
-        }]
-    }
+PRIVATE_KEY = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
+PUBLIC_KEY = PRIVATE_KEY.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
+CHANNEL = {
+    "repository": "mburakharput/uygulama-guncellemeleri",
+    "asset_prefix": "Kapcatch",
+    "tag_prefix": "Kapcatch-v",
+    "signing_public_key": PUBLIC_KEY
+}
 
 
 class Response:
     def __init__(self, payload):
-        self.payload = payload
-        self.position = 0
+        self.data = payload
+        self.cursor = 0
         self.headers = {"Content-Length": str(len(payload))}
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return None
-
+    def __enter__(self): return self
+    def __exit__(self, *args): return False
     def read(self, limit=-1):
-        if limit == -1:
-            limit = len(self.payload)
-        part = self.payload[self.position:self.position + limit]
-        self.position += len(part)
-        return part
+        if limit < 0: limit = len(self.data)
+        chunk = self.data[self.cursor:self.cursor + limit]
+        self.cursor += len(chunk)
+        return chunk
 
 
-class Opener:
-    def __init__(self, payload):
-        self.payload = payload
+class FakeTransport:
+    def __init__(self, url_data):
+        self.data = url_data
+    def open(self, request, timeout=None):
+        url = getattr(request, "full_url", request)
+        if url not in self.data:
+            raise AssertionError(f"Unexpected external request: {url}")
+        return Response(self.data[url])
 
-    def open(self, _request, timeout=None):
-        return Response(self.payload)
+
+def fixture_release(payload=b"example-setup", version="0.5.0",
+                    setup_name="Kapcatch-Setup-x64.exe"):
+    tag = "Kapcatch-v" + version
+    base = f"https://github.com/{CHANNEL['repository']}/releases/download/{tag}/"
+    manifest = {
+        "app": "Kapcatch", "version": version, "tag": tag,
+        "name": setup_name, "size": len(payload),
+        "sha256": hashlib.sha256(payload).hexdigest()
+    }
+    raw = json.dumps(manifest, separators=(",", ":")).encode("utf-8")
+    signature = PRIVATE_KEY.sign(raw).hex().encode("ascii")
+    def asset(name, data):
+        return {"name": name, "size": len(data),
+                "browser_download_url": base + name,
+                "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
+    release = {
+        "tag_name": tag, "draft": False, "prerelease": False,
+        "assets": [
+            asset("Kapcatch-manifest.json", raw),
+            asset("Kapcatch-manifest.json.sig", signature),
+            asset(setup_name, payload)
+        ],
+    }
+    transport = FakeTransport({
+        base + "Kapcatch-manifest.json": raw,
+        base + "Kapcatch-manifest.json.sig": signature,
+        base + setup_name: payload
+    })
+    return release, transport, manifest
 
 
-class VerifiedReleaseTests(unittest.TestCase):
-    def test_only_newer_stable_release_is_available(self):
-        release = fixture_release()
-        self.assertTrue(check_update("0.4.0", release)["update_available"])
-        self.assertTrue(check_update("0.5.0-rc1", release)["update_available"])
-        self.assertFalse(check_update("0.5.0", release)["update_available"])
-        with self.assertRaises(UpdateError):
-            check_update("0.4.0", dict(release, prerelease=True))
+class PackPilotUpdatesTests(unittest.TestCase):
+    def test_newer_stable_signed_release_only(self):
+        release, transport, _ = fixture_release()
+        self.assertTrue(check_update("0.4.0", [release], channel=CHANNEL,
+                                     transport=transport)["update_available"])
+        self.assertTrue(check_update("0.5.0-rc1", release, channel=CHANNEL,
+                                     transport=transport)["update_available"])
+        self.assertFalse(check_update("0.5.0", [release], channel=CHANNEL,
+                                      transport=transport)["update_available"])
+        self.assertFalse(check_update("0.4.0", [dict(release, draft=True)],
+                                      channel=CHANNEL)["update_available"])
+        self.assertFalse(check_update("0.4.0", [dict(release, prerelease=True)],
+                                      channel=CHANNEL)["update_available"])
+        other = dict(release, tag_name="MediAsist-v9.0.0")
+        self.assertFalse(check_update("0.4.0", [other], channel=CHANNEL)
+                         ["update_available"])
 
-    def test_rejects_untrusted_or_unsigned_asset(self):
-        base = fixture_release()
-        for change in (
-            {"digest": ""},
-            {"digest": "sha256:invalid"},
-            {"browser_download_url": "http://github.com/bad"},
-            {"browser_download_url": "https://github.com.evil.test/file.exe"},
-            {"browser_download_url": "https://github.com/other/repo/releases/download/v0.5.0/fake.exe"},
-            {"size": 0},
+    def test_tampered_manifest_or_signature_rejected(self):
+        release, transport, _ = fixture_release()
+        manifest_url = release["assets"][0]["browser_download_url"]
+        signature_url = release["assets"][1]["browser_download_url"]
+        cases = [
+            {manifest_url: transport.data[manifest_url] + b" "},
+            {signature_url: (b"0" if transport.data[signature_url][0:1] != b"0" else b"1")
+             + transport.data[signature_url][1:]},
+            {signature_url: b"invalid"},
+        ]
+        for changed in cases:
+            with self.subTest(change=list(changed)):
+                fake = FakeTransport(dict(transport.data, **changed))
+                with self.assertRaisesRegex(UpdateError, "Ed25519"):
+                    check_update("0.4.0", release, channel=CHANNEL, transport=fake)
+
+    def test_missing_signature_or_wrong_publisher_or_wrong_size_rejected(self):
+        release, transport, _ = fixture_release()
+        for altered in (
+            [release["assets"][0], release["assets"][2]],
+            [dict(asset, size=asset["size"] + 1)
+             if asset["name"].endswith(".exe") else asset
+             for asset in release["assets"]],
+            [dict(asset, browser_download_url="https://evil.test/installer.exe")
+             if asset["name"].endswith(".exe") else asset
+             for asset in release["assets"]],
         ):
-            with self.subTest(change=change):
-                release = dict(base, assets=[dict(base["assets"][0], **change)])
+            with self.subTest(assets=altered):
                 with self.assertRaises(UpdateError):
-                    check_update("0.4.0", release)
+                    check_update("0.4.0", dict(release, assets=altered),
+                                 channel=CHANNEL, transport=transport)
 
-    def test_staging_is_atomic_verified_and_never_executes(self):
-        payload = b"Kapcatch setup"
-        update = check_update("0.4.0", fixture_release(payload))
-        with tempfile.TemporaryDirectory() as root:
-            with patch("verified_updates.os.system", side_effect=AssertionError("unexpected execution"),
-                       create=True):
-                path = stage_installer(update, root, opener=Opener(payload))
-            self.assertEqual(path.read_bytes(), payload)
-            verify_staged_installer(path, update)
-            path.write_bytes(b"tampered data")
-            with self.assertRaises(UpdateError):
-                verify_staged_installer(path, update)
-            self.assertEqual(len(list(pathlib.Path(root).glob("*.part"))), 0)
+    def test_manifest_cross_app_or_version_refused(self):
+        release, transport, manifest = fixture_release()
+        url = release["assets"][0]["browser_download_url"]
+        sig_url = release["assets"][1]["browser_download_url"]
+        for key, value in (("app", "MediAsist"), ("version", "0.6.0"),
+                           ("tag", "Kapcatch-v0.6.0")):
+            with self.subTest(key=key):
+                modified = dict(manifest, **{key: value})
+                raw = json.dumps(modified, separators=(",", ":")).encode("utf-8")
+                fake = FakeTransport(dict(transport.data, **{
+                    url: raw, sig_url: PRIVATE_KEY.sign(raw).hex().encode("ascii")
+                }))
+                with self.assertRaisesRegex(UpdateError, "eşleşmesi"):
+                    check_update("0.4.0", release, channel=CHANNEL, transport=fake)
 
-    def test_failed_checksum_leaves_no_installable_file(self):
-        update = check_update("0.4.0", fixture_release(b"expected"))
+    def test_stage_and_recheck_hash_without_executing(self):
+        payload = b"Kapcatch setup bytes"
+        release, transport, _ = fixture_release(payload)
+        update = check_update("0.4.0", release, channel=CHANNEL, transport=transport)
+        with tempfile.TemporaryDirectory() as root:
+            with patch("verified_updates.os.system",
+                       side_effect=AssertionError("unexpected execution"), create=True):
+                file = stage_installer(update, root, opener=transport)
+            self.assertEqual(file.read_bytes(), payload)
+            verify_staged_installer(file, update)
+            file.write_bytes(b"changed")
+            with self.assertRaises(UpdateError):
+                verify_staged_installer(file, update)
+            self.assertEqual(list(pathlib.Path(root).glob("*.part")), [])
+
+    def test_unverified_data_cannot_stage(self):
+        release, transport, _ = fixture_release()
+        update = check_update("0.4.0", release, channel=CHANNEL, transport=transport)
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaises(UpdateError):
-                stage_installer(update, root, opener=Opener(b"mismatch"))
+                stage_installer(dict(update, signature_verified=False), root,
+                                opener=transport)
             self.assertEqual(list(pathlib.Path(root).iterdir()), [])
 
-    def test_embedded_version_is_used_and_bad_metadata_falls_back(self):
+    def test_bad_payload_leaves_no_installer(self):
+        release, transport, _ = fixture_release(b"expected")
+        update = check_update("0.4.0", release, channel=CHANNEL, transport=transport)
+        wrong = FakeTransport(dict(transport.data, **{update["url"]: b"mismatch"}))
         with tempfile.TemporaryDirectory() as root:
-            file=pathlib.Path(root)/"app-version.json"
-            file.write_text('{"version":"0.7.1"}',encoding="utf-8")
-            self.assertEqual(installed_version(file),"0.7.1")
-            self.assertFalse(check_update(installed_version(file),fixture_release())["update_available"])
-            file.write_text('{"version":"invalid"}',encoding="utf-8")
-            self.assertEqual(installed_version(file),"0.4.0-rc1")
+            with self.assertRaises(UpdateError):
+                stage_installer(update, root, opener=wrong)
+            self.assertEqual(list(pathlib.Path(root).iterdir()), [])
 
-    def test_authenticode_requires_valid_signature_from_pinned_publisher(self):
-        pin="0123456789abcdef0123456789abcdef01234567"
-        stranger="ffffffffffffffffffffffffffffffffffffffff"
+    def test_unconfigured_public_key_fails_closed(self):
         with tempfile.TemporaryDirectory() as root:
-            file=pathlib.Path(root)/"trusted-update-signers.json"
-            setup=pathlib.Path(root)/"Kapcatch-Setup-0.5.0.exe"
-            setup.write_bytes(b"fake payload - never execute")
-            def mock_run(status,thumb):
-                return lambda *args,**kwargs: SimpleNamespace(
-                    returncode=0,stdout=json.dumps({
-                        "status":status,"thumbprint":thumb}))
-            with patch('verified_updates.sys.platform','win32'):
-                file.write_text('{"sha1Thumbprints":[]}',encoding='utf-8')
-                with self.assertRaisesRegex(UpdateError,'sertifikası tanımlı değil'):
-                    verify_publisher_signature(setup,pin_file=file,runner=mock_run('Valid',pin))
-                file.write_text(json.dumps({"sha1Thumbprints":[pin]}),encoding='utf-8')
-                self.assertEqual(verify_publisher_signature(
-                    setup,pin_file=file,runner=mock_run('Valid',pin)),pin.upper())
-                with self.assertRaisesRegex(UpdateError,'geçersiz veya eksik'):
-                    verify_publisher_signature(
-                        setup,pin_file=file,runner=mock_run('NotSigned',pin))
-                with self.assertRaisesRegex(UpdateError,'güvenilen Kapcatch yayıncısıyla'):
-                    verify_publisher_signature(
-                        setup,pin_file=file,runner=mock_run('Valid',stranger))
+            file = pathlib.Path(root) / "update-channel.json"
+            file.write_text(json.dumps(dict(CHANNEL, signing_public_key="")),
+                            encoding="utf-8")
+            with self.assertRaisesRegex(UpdateError, "açık anahtarı tanımlı değil"):
+                load_channel(file)
 
-    def test_redirect_restricts_hosts(self):
-        handler = CheckedRedirects()
+    def test_embedded_version_and_redirect_security(self):
+        release, transport, _ = fixture_release()
+        with tempfile.TemporaryDirectory() as root:
+            file = pathlib.Path(root) / "app-version.json"
+            file.write_text('{"version":"0.7.1"}', encoding="utf-8")
+            self.assertEqual(installed_version(file), "0.7.1")
+            self.assertFalse(check_update(installed_version(file), release,
+                                          channel=CHANNEL)["update_available"])
+            file.write_text('{"version":"invalid"}', encoding="utf-8")
+            self.assertEqual(installed_version(file), "0.4.0-rc1")
         self.assertFalse(safe_release_url("https://github.com.evil.test/file"))
         with self.assertRaises(UpdateError):
-            handler.redirect_request(None, None, 302, "moved", {}, "https://localhost/installer.exe")
+            CheckedRedirects().redirect_request(
+                None, None, 302, "moved", {}, "https://localhost/fake.exe")
 
 
 if __name__ == "__main__":
