@@ -2,6 +2,8 @@
 param([Parameter(Mandatory=$true)][string]$InstallDir)
 $ErrorActionPreference='Stop'
 $engine=$null
+$previousHome=$env:KLIPIVO_HOME
+$isolatedHome=$null
 try {
     $install=[IO.Path]::GetFullPath($InstallDir)
     $manifestPath=Join-Path $install 'kapcatch-component-manifest.json'
@@ -31,8 +33,13 @@ try {
     $listener.Start()
     $port=$listener.LocalEndpoint.Port
     $listener.Stop()
+    # Never start the health-test engine against the real user's task
+    # history or security token: that could overwrite live queue state.
+    $isolatedHome=Join-Path $env:TEMP ('kapcatch-install-health-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $isolatedHome -Force | Out-Null
+    $env:KLIPIVO_HOME=$isolatedHome
     $engine=Start-Process -FilePath $motor -ArgumentList @('--host','127.0.0.1','--port',[string]$port) -WorkingDirectory $install -PassThru -WindowStyle Hidden
-    $tokenPath=Join-Path $HOME '.prism\engine-token'
+    $tokenPath=Join-Path $isolatedHome 'engine-token'
     $good=$false
     for ($i=0;$i -lt 45;$i++) {
         if ($engine.HasExited) { throw 'Motor sağlık kontrolünden önce kapandı' }
@@ -56,5 +63,10 @@ try {
 } finally {
     if ($engine -and !$engine.HasExited) {
         Stop-Process -Id $engine.Id -Force -ErrorAction SilentlyContinue
+        try { $engine.WaitForExit(5000) | Out-Null } catch { }
+    }
+    $env:KLIPIVO_HOME=$previousHome
+    if ($isolatedHome -and (Test-Path -LiteralPath $isolatedHome -PathType Container)) {
+        Remove-Item -LiteralPath $isolatedHome -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
