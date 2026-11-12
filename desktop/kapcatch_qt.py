@@ -25,7 +25,7 @@ from engine_updates import check_yt_dlp_release, install_yt_dlp_sidecar, remove_
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-    QPushButton, QStackedWidget, QVBoxLayout, QWidget, QProgressBar,
+    QPushButton, QStackedWidget, QVBoxLayout, QWidget, QProgressBar, QSpinBox,
 )
 
 ROOT = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent.parent
@@ -723,6 +723,21 @@ class Kapcatch(QMainWindow):
         frame, layout = card('İndirme kuyruğu')
         self.active_list = QListWidget()
         layout.addWidget(self.active_list)
+        layout.addWidget(label('Doğrudan HTTP/HTTPS dosya bağlantısı (sosyal medya akışlarından ayrıdır)', 'muted'))
+        http_row = QHBoxLayout()
+        self.http_url = QLineEdit()
+        self.http_url.setPlaceholderText('https://ornek.com/dosya.zip')
+        http_row.addWidget(self.http_url, 1)
+        self.http_connections = QSpinBox()
+        self.http_connections.setRange(1, 8)
+        self.http_connections.setValue(4)
+        self.http_connections.setToolTip('HTTP Range destekleniyorsa kullanılacak bağlantı sayısı (1–8)')
+        self.http_connections.setFixedWidth(65)
+        http_row.addWidget(self.http_connections)
+        http_button = QPushButton('HTTP indir')
+        http_button.clicked.connect(self.download_http_file)
+        http_row.addWidget(http_button)
+        layout.addLayout(http_row)
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         layout.addWidget(self.progress)
@@ -733,6 +748,9 @@ class Kapcatch(QMainWindow):
         cancel = QPushButton('Seçili görevi iptal et')
         cancel.clicked.connect(self.cancel)
         controls.addWidget(cancel)
+        pause = QPushButton('HTTP duraklat')
+        pause.clicked.connect(self.pause_http)
+        controls.addWidget(pause)
         controls.addStretch()
         layout.addLayout(controls)
         area.addWidget(frame)
@@ -749,6 +767,9 @@ class Kapcatch(QMainWindow):
         open_folder = QPushButton('Kayıt klasörünü aç')
         open_folder.clicked.connect(self.open_output_folder)
         actions.addWidget(open_folder)
+        open_file = QPushButton('Dosyayı aç')
+        open_file.clicked.connect(self.open_output_file)
+        actions.addWidget(open_file)
         actions.addStretch()
         layout.addLayout(actions)
         area.addWidget(frame)
@@ -1129,6 +1150,38 @@ class Kapcatch(QMainWindow):
         self.work(lambda: api('/api/task', payload), complete,
                   lambda error: (self.download_btn.setEnabled(True), self.failure(error)))
 
+    def download_http_file(self):
+        address = self.http_url.text().strip()
+        folder = self.folder.text().strip()
+        if not address.startswith(('http://', 'https://')):
+            self.failure('Doğrudan HTTP/HTTPS dosya bağlantısı girin.')
+            return
+        if not Path(folder).is_dir():
+            self.failure('Önce geçerli bir kayıt klasörü seçin.')
+            return
+        payload = {
+            'user_confirmed': True, 'media_type': 'file',
+            'url': address, 'output_dir': folder,
+            'http_connections': self.http_connections.value(),
+        }
+        self.work(lambda: api('/api/task', payload),
+                  lambda _: (self.http_url.clear(), self.refresh()),
+                  self.failure)
+
+    def pause_http(self):
+        selected = self.active_list.currentItem()
+        if not selected:
+            return
+        task = selected.data(Qt.ItemDataRole.UserRole) or {}
+        if task.get('media_type') != 'file':
+            self.failure('Gerçek duraklatma yalnızca HTTP dosya aktarımlarında destekleniyor.')
+            return
+        task_id = task.get('id')
+        if task_id:
+            self.work(lambda: api('/api/task/' + task_id + '/pause',
+                                  {'user_confirmed': True}),
+                      lambda _: self.refresh(), self.failure)
+
     def cancel(self):
         selected = self.active_list.currentItem()
         if selected:
@@ -1145,7 +1198,7 @@ class Kapcatch(QMainWindow):
         if not selected:
             return
         task = selected.data(Qt.ItemDataRole.UserRole) or {}
-        if task.get('status') != 'awaiting_confirmation':
+        if task.get('status') not in ('awaiting_confirmation', 'paused'):
             self.failure('Bu görev yeniden başlatma onayı beklemiyor.')
             return
         task_id = task.get('id')
@@ -1173,7 +1226,9 @@ class Kapcatch(QMainWindow):
                        output_dir=folder, format_spec=task.get('format_spec'),
                        output_format=task.get('output_format') or 'mp4',
                        max_height=task.get('max_height'),
-                       audio_bitrate=task.get('audio_bitrate'))
+                       audio_bitrate=task.get('audio_bitrate'),
+                       file_name=task.get('file_name'),
+                       http_connections=task.get('http_connections') or 4)
         self.work(lambda: api('/api/task', payload), lambda _: (self.show_page(2), self.refresh()))
 
     def open_output_folder(self):
@@ -1189,6 +1244,20 @@ class Kapcatch(QMainWindow):
             os.startfile(str(path.parent))
         else:
             self.failure('Klasörü açma Windows üzerinde kullanılabilir.')
+
+    def open_output_file(self):
+        selected = self.history_list.currentItem()
+        if selected is None:
+            return
+        task = selected.data(Qt.ItemDataRole.UserRole) or {}
+        path = Path(str(task.get('output_file') or ''))
+        if not path.is_file():
+            self.failure('İndirilen dosya artık bulunmuyor.')
+            return
+        if sys.platform == 'win32':
+            os.startfile(str(path))
+        else:
+            self.failure('Dosya açma yalnızca Windows üzerinde kullanılabilir.')
 
     def pair(self, name, extension_id):
         def complete(_):
