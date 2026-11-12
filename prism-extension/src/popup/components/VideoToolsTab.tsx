@@ -114,10 +114,14 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
   }
 
   const a=Number(start), b=Number(end);
-  const validTime=Number.isFinite(a)&&a>=0&&Number.isFinite(b)&&b>a&&b-a<=30;
+  const validStart=start.trim()!==''&&Number.isFinite(a)&&a>=0;
+  const validEnd=end.trim()!==''&&Number.isFinite(b)&&b>a;
+  const validTime=validStart&&validEnd&&b-a<=30;
+  const validLoopTime=validStart&&validEnd&&b-a<=300
+    &&(status?.duration==null||b<=status.duration+0.1);
   async function create(operation:Operation) {
     if (busy)return;
-    if (!Number.isFinite(a)||a<0|| (operation!=='frame'&&!validTime)){
+    if (!validStart|| (operation!=='frame'&&!validTime)){
       setMessage('Geçerli başlangıç/bitiş saniyelerini girin (kesit en fazla 30 saniye).');
       return;
     }
@@ -194,7 +198,7 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
       </div>
       <div className={styles.inline}>
         <button className={styles.primary} onClick={()=>void control({action:'loop',start:a,end:b})}
-          disabled={!tabId||!validTime}>Tekrarla</button>
+          disabled={!tabId||!validLoopTime}>Tekrarla</button>
         <button className={styles.secondary} onClick={()=>void control({action:'clearLoop'})} disabled={!tabId}>Tekrarı kaldır</button>
       </div>
     </div>}
@@ -232,7 +236,7 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
       <label>Görüntü alınacak saniye
         <input type="number" min="0" step="0.1" value={start} onChange={e=>setStart(e.target.value)}/>
       </label>
-      <button className={styles.secondary} disabled={busy||!Number.isFinite(a)||a<0}
+      <button className={styles.secondary} disabled={busy||!validStart}
         onClick={()=>void create('frame')}>Yerel videodan PNG kare al</button>
       <p className={styles.hint}>Sayfa karesi tarayıcıdan; yerel kare çıkarma Native Host ve FFmpeg üzerinden oluşturulur.</p>
     </div>}
