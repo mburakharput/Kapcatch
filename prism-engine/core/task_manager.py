@@ -14,6 +14,10 @@ import json
 import os
 import logging
 import uuid
+import re
+import shutil
+import threading
+from urllib.parse import urlsplit, unquote
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -34,6 +38,7 @@ class TaskStatus(str, Enum):
     COMPLETED = 'completed'       # Başarılı
     FAILED = 'failed'             # Hata
     CANCELLED = 'cancelled'       # İptal edildi
+    PAUSED = 'paused'             # Yalnızca HTTP dosya motoru
 
 
 class Task:
@@ -51,6 +56,9 @@ class Task:
         max_height: Optional[int] = None,
         audio_bitrate: Optional[int] = None,
         title: Optional[str] = None,
+        file_name: Optional[str] = None,
+        http_connections: int = 4,
+        expected_sha256: Optional[str] = None,
     ):
         self.id = task_id
         self.url = url
@@ -61,6 +69,9 @@ class Task:
         self.max_height = max_height
         self.audio_bitrate = audio_bitrate
         self.title = title[:240] if isinstance(title, str) else None
+        self.file_name = file_name
+        self.http_connections = http_connections
+        self.expected_sha256 = expected_sha256
         self.speed = None
         self.eta = None
         self.output_dir = output_dir or str(config.DOWNLOAD_DIR)
@@ -73,7 +84,7 @@ class Task:
         self.updated_at = datetime.now()
         
         # Progress
-        self.progress: float = 0.0  # 0-100
+        self.progress: float | None = None if media_type == 'file' else 0.0
         self.bytes_received: int | None = None
         self.total_bytes: int | None = None
         self.phase: str = 'queued'
@@ -95,6 +106,9 @@ class Task:
             'id': self.id,
             'url': self.url,
             'title': self.title,
+            'file_name': self.file_name,
+            'http_connections': self.http_connections,
+            'expected_sha256': self.expected_sha256,
             'page_url': self.page_url,
             'output_dir': self.output_dir,
             'format_spec': self.format_spec,
@@ -132,6 +146,7 @@ class TaskManager:
         self.lock = asyncio.Lock()
         self.worker_tasks: list = []
         self.active_jobs: Dict[str, asyncio.Task] = {}
+        self.cancel_events: Dict[str, threading.Event] = {}
         self.state_file = config.CACHE_DIR.parent / "tasks.json"
         
         # MediaEngine
@@ -201,8 +216,9 @@ class TaskManager:
                 task.status = TaskStatus.PROCESSING
             elif task.phase in ('video','audio','downloading'):
                 task.status = TaskStatus.DOWNLOADING
-        if data.get('progress') is not None:
-            task.progress = max(0, min(99, float(data['progress'])))
+        if 'progress' in data:
+            task.progress = (max(0, min(99, float(data['progress'])))
+                             if data['progress'] is not None else None)
         if 'bytes_received' in data:
             task.bytes_received = data['bytes_received']
             task.total_bytes = data.get('total_bytes')
