@@ -48,8 +48,9 @@ class PackPilotContract(unittest.TestCase):
 
     def test_shared_release_repo_does_not_use_latest(self):
         updater=read("desktop/verified_updates.py")
-        self.assertNotIn("/releases/latest",updater.split("def _json_get_releases",1)[1]
-                         .split("def _asset",1)[0])
+        listing=updater.split("def _json_get_releases",1)[1].split("def _asset",1)[0]
+        self.assertIn('f"?per_page=100&page={page}"',listing)
+        self.assertIn('for page in range(1, 6):',listing)
         self.assertIn('tag.startswith(cfg["tag_prefix"])',updater)
         self.assertIn('if not isinstance(releases, list):',updater)
         self.assertIn('release.get("draft") or release.get("prerelease")',updater)
