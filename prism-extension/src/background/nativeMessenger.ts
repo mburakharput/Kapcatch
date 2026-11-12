@@ -63,6 +63,11 @@ export class NativeMessenger {
     }
   }
 
+  videoTool(operation:'gif'|'clip'|'frame', start:number, end:number,
+            fps:number, width:number) {
+    return this.send({type:'video_tool',operation,start,end,fps,width,userConfirmed:true});
+  }
+
   defaultFolder() { return this.send({type:'default_folder'}); }
   archiveImages(images: {url:string}[], outputDir: string, title: string) {
     return this.send({type:'archive_images', images, outputDir, title, userConfirmed:true});
