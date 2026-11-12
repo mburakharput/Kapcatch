@@ -1,84 +1,110 @@
-# Kapcatch — Windows imzalı güncelleme kanalı
+# Kapcatch 0.4 — PackPilot ile Ed25519 imzalı güncellemeler
 
-Durum: **Kaynak değişiklikleri hazır, Windows kabulü yapılmadı ve gerçek bir
-kod imzalama sertifikası henüz atanmadı. GitHub release yayımlanmadı.**
+**Durum:** Kaynak kodu PackPilot imza sözleşmesine uyarlandı. Gerçek
+PackPilot anahtar çifti henüz kaydedilmedi; Windows EXE / Setup canlı kabulü
+bu yeni akış için yapılmadı. GitHub'da yayın ve merge yapılmadı.
 
-## Kurulu uygulamanın davranışı
+## Üretici ve tüketici sözleşmesi
 
-1. Kurulu Kapcatch (kaynak test modu hariç) açıldıktan yaklaşık 10 saniye
-   sonra resmî `mburakharput/Kapcatch` deposunun **son kararlı**
-   GitHub Release kaydını kontrol eder; bu işlem indirme başlatmaz.
-2. Kurulu gerçek sürümü EXE'ye gömülü `app-version.json` ile karşılaştırır.
-   Draft, prerelease, eski ve eşit sürümler güncelleme teklifi değildir.
-3. Kullanıcı ilk onayı verirse yalnızca
-   `Kapcatch-Setup-X.Y.Z.exe` adlı resmî GitHub release dosyası indirilir.
-   GitHub API'nin verdiği SHA-256 özeti ve dosya boyutu doğrulanır.
-4. Kullanıcı **ikinci kez onaylamadan** kurucu başlatılmaz. Başlatılmadan
-   hemen önce SHA-256 tekrar doğrulanır, Windows Authenticode sonucu
-   `Valid` olmalı ve imzalayan sertifikanın SHA-1 thumbprint değeri
-   kurulu uygulamadaki sabit yayıncı listesinde bulunmalıdır.
-5. Motor aktif/bekleyen indirmeleri kilitler; aktif işler varken yükseltme
-   engellenir. Kurulum öncesi yedek, kurulum sonrası bileşen SHA-256
-   ve izole motor sağlık testi, başarısız yükseltmede geri alma kullanılır.
+PackPilot yayın paketini hazırlar:
+- `Kapcatch-manifest.json`: UTF-8 ham JSON; alanlar tam olarak
+  `app`, `version`, `tag`, `name`, `size`, `sha256`.
+- `Kapcatch-manifest.json.sig`: **manifestin değişmemiş UTF-8 ham
+  baytlarının** Ed25519 imzasının 128 karakterlik hex gösterimi.
+  JSON'u yeniden serileştirmek imzayı bozar.
+- Manifestteki `name` ile aynı Windows Setup EXE.
+- GitHub Release etiketi `Kapcatch-vX.Y.Z`, yayın konumu
+  `mburakharput/uygulama-guncellemeleri`. Draft/prerelease yok sayılır.
 
-**İmzasız eski uygulama hakkında:** Önceden yayımlanmış bir EXE'nin içindeki
-kod sonradan uzaktan değiştirilemez. O sürümün zaten çalışan bir
-güncelleme istemcisi varsa yeni imzalı Setup teklifini alabilir; yoksa
-kullanıcı **bir kez** yeni imzalı Setup'ı kendisi kurmalıdır. 0.4
-yayımlandıktan sonraki sürümlerin otomatik *kontrolü* bu sürümdeki
-istemciye dayanır. Güncelleme **kurulumu hiçbir zaman sessiz değildir**.
+Varsayılan Kapcatch `release-config.json`:
+```json
+{
+  "version": "0.4.0-rc1",
+  "repository": "mburakharput/uygulama-guncellemeleri",
+  "asset_prefix": "Kapcatch",
+  "tag_prefix": "Kapcatch-v",
+  "signing_public_key": "",
+  "install_scope": "user"
+}
+```
 
-## İlk imzalı yayını hazırlama
+**Güvenlik:** `signing_public_key`, PackPilot'ın ürettiği/koruduğu Ed25519
+özel anahtarına ait **64 hex karakterlik açık anahtar** olmalı.
+Özel anahtar dosyasını (`release.key`) projeye, kurucuya,
+GitHub'a veya test çıktısına ekleme. İmzalanan manifestin anahtarı
+uygulamaya derleme sırasında gömülü açık anahtarla eşleşmezse
+güncelleme önerilmez/kurulmaz.
 
-- Gerçek, Windows'un güvendiği **kod imzalama sertifikası** ve özel anahtar
-  yerel Windows sertifika deposunda erişilebilir olmalı. Sahte veya
-  self-signed test sertifikası başka Windows sistemlerinde `Valid`
-  kabul edilmez. Anahtar, PFX dosyası veya şifre GitHub'a gönderilmez.
-- Windows SDK `signtool.exe` gerekir. Özel anahtar
-  `Cert:\CurrentUser\My` içinde bulunmalıdır.
-- Kaynak sürüm bilgisini `RELEASE-INFO.json` içinde örneğin
-  `0.4.0` olarak güncelle. **Sürümü değiştirmeden** sadece RC1 çıktısını
-  kararlı release diye yayımlama.
-- Sürüm 0.4.0 olduğunda yerel derleme şu adla Setup üretir:
-  `Kapcatch-Setup-0.4.0.exe`. Sürüm `0.4.0-rc1` ise
-  `Kapcatch-Setup-0.4.0-RC1.exe` olur.
+## Güncelleme algoritması
+
+1. Kurulu Kapcatch açılınca ortak GitHub yayın deposundaki sürümleri
+   listeler. Başka uygulamaların etiketlerini kesinlikle yok sayar.
+2. Yalnızca yeni `Kapcatch-vX.Y.Z` kararlı sürümünü seçer. Paket
+   manifestini ve imzasını GitHub'ın aynı sürümüne ait varlıklardan
+   HTTPS ile alır.
+3. Manifestin **ham baytlarını** EXE'ye gömülü Ed25519 açık
+   anahtarıyla doğrular; `app`, `tag`, `version`, EXE dosya adı,
+   boyut ve SHA-256 bilgilerini çapraz doğrular.
+4. Kullanıcının ilk onayıyla EXE'yi indirir. Manifestteki SHA-256 ve
+   boyut doğrulanır. Kullanıcı ikinci kez onay verirse, kurulumdan hemen
+   önce SHA-256 yeniden doğrulanır.
+5. Motorun etkin/bekleyen işleri varsa yükseltme engellenir. Kurucu
+   öncesi yedek, bileşen kontrolü, izole motor sağlık testi ve geri alma
+   korunur.
+
+Bu sistem **Windows Authenticode'dan ayrı**dır. EXE dijital
+yayıncı sertifikası olmasa bile Ed25519, yalnızca PackPilot özel
+anahtarının imzaladığı manifestteki EXE'yi kabul eder.
+Windows imzasız kurucu için bilinmeyen yayıncı uyarısı gösterebilir.
+İsteğe bağlı Authenticode, PackPilot Ed25519 doğrulamasının yerine geçmez.
+
+## Uygulama içine açık anahtarı gömme
+
+PackPilot'da önce uygulamanın Ed25519 özel anahtarını seç/üret.
+PackPilot'ın gösterdiği **açık anahtar** `release-config.json`
+`signing_public_key` alanıyla birebir eşleşmelidir; bu dosya kaynağa
+eklenebilir, özel anahtar asla eklenmez. `RELEASE-INFO.json`
+sürümüyle `release-config.json` sürümü aynı olmalıdır.
+
+`installer/build-windows.ps1`, PackPilot ayarını okuyup sadece
+`repository`, `asset_prefix`, `tag_prefix`, `signing_public_key`
+alanlarını `update-channel.json` olarak EXE'ye gömer.
+Açık anahtar boşsa **yerel kaynak testleri geçebilir**, ancak
+imzalı GitHub güncelleme işlemleri bilinçli şekilde reddedilir.
+**Boş açık anahtarlı EXE'yi kararlı sürüm olarak yayımlama.**
 
 ```powershell
 cd "C:\Users\MBH\Desktop\Kapcatch-04-Test"
 git pull --ff-only
 powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\verify-source.ps1
-
-# Gerçek kod imzalama sertifikası eklendiğinde (örnek yer tutucu):
-powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -UseInstalledDependencies -SignReleaseThumbprint "40_HEX_KARAKTERLIK_GERCEK_SERTIFIKA_KIMLIGI"
 ```
 
-Yerel derlemede `-SignReleaseThumbprint` belirtilmezse EXE'ler
-imzalanmaz. Bu durumda gömülü güvenilen yayıncı listesi boştur ve
-**GitHub'dan indirilmiş Setup'ı uygulama içinden çalıştırmak engellenir**.
-Bu, bilinçli bir güvenli varsayılandır.
+PackPilot'daki tek yayın zinciri korunur: kaynak doğrulama → EXE ve
+Setup oluşturma → aynı özel anahtarla manifest imzalama → bağımsız
+açık anahtar ve SHA-256 doğrulaması → GitHub draft → **açık kullanıcı
+onayı** → yayın. Kapcatch için ayrı yayımlayıcı, GitHub Actions veya
+`main` birleştirmesi otomatik yapılmaz.
 
-Sertifikalı derleme motoru, Native Host, masaüstü EXE'si ve Setup EXE'sini
-SHA-256 ve zaman damgası ile Authenticode olarak imzalar; dosyalar
-imzalandıktan sonra manifest ve SHA256SUMS üretilir.
+## Test kabul kapısı
 
-## Yayın kapısı — bu adımdan önce GitHub release oluşturma
+- Python regresyon ve sözdizimi, TypeScript tür, Vitest,
+  PySide6 offscreen ve PowerShell statik paketleme testleri geçmeli.
+- İmzasız, bozuk/yanlış anahtarlı, başka uygulamanın,
+  farklı sürümün veya farklı EXE'nin manifesti reddedilmeli.
+- EXE'nin bir baytı değişince SHA-256 hatası verilmeli.
+- PackPilot'ın **gerçek** manifesti ve `.sig` dosyası
+  uygulamanın gömülü anahtarıyla doğrulanmalı.
+- Windows'ta ilk kurulum, aynı paketle yerinde kurulum,
+  aktif indirme engeli, kilitli DLL, iptal, sağlık kontrolü,
+  geri alma ve Chrome/Edge bağlantıları ayrıca denenmeli.
 
-1. Tam Windows kaynak regresyonu geçsin.
-2. Gerçek sertifikanın doğrulaması dört EXE'de de `Valid` dönsün.
-3. Paketin `SHA256SUMS.txt` bütünlük doğrulaması geçsin.
-4. Eski sürüm üzerine kurma, kilitli DLL, iptal, başarısız sağlık,
-   rollback ve tarayıcı Native Messaging v7 canlı kabulü geçsin.
-5. Kararlı GitHub sürüm etiketi **`vX.Y.Z`**, varlık adı
-   **`Kapcatch-Setup-X.Y.Z.exe`** olmalı. Draft/prerelease güncelleme
-   istemcisi tarafından yok sayılır. Her release asset'inin GitHub API'de
-   `digest: sha256:...` alanı bulunmalı.
-6. Sen açıkça onay verene kadar `main` merge, GitHub Actions ve yayın yok.
+## Daha önce yayımlanmış Kapcatch sürümü
 
-## Sonraki güncellemeler
+Eski EXE'nin içindeki güncelleme kodu uzaktan değiştirilemez.
+Eski sürüm yeni Ed25519 kanalını tanımıyorsa **ilk geçiş için bir kez
+kullanıcı tarafından kurulum** gerekir; 0.4'ten sonraki güncellemeler
+aynı PackPilot kanalından doğrulanarak alınabilir.
 
-Gelecek sürümün `RELEASE-INFO.json` sürümünü artır, aynı sertifikayla
-paketle, Windows kabulünü tamamla ve GitHub Releases'e yayımla.
-Kurulu Kapcatch yeniden açıldığında yeni kararlı sürümü kontrol eder.
-Sertifika yenilenirse yeni thumbprint değeri **eski sertifika geçerliyken**
-yayımlanacak geçiş sürümüne güvenli biçimde gömülmeli; internetten alınan
-bir dosyanın kendi yayıncı sertifika listesine güvenilmez.
+**Not:** PackPilot'da gerçekten seçilmiş yayın deposu başka bir depo
+olarak yapılandırıldıysa, `release-config.json` bunu yansıtmalı;
+Kaynak EXE ve yayın manifesti aynı depo/etiket sözleşmesini kullanmalı.
