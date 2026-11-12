@@ -650,9 +650,9 @@ class TaskManager:
     async def list_tasks(self, status: Optional[str] = None) -> list:
         """Expose genuine pending queue order without inventing progress."""
         async with self.lock:
-            positions = {task.id: index+1 for index, task in
-                         enumerate(self.queue._queue)
-                         if task.status == TaskStatus.PENDING}
+            pending = [task for task in self.queue._queue
+                       if task.status == TaskStatus.PENDING]
+            positions = {task.id: index+1 for index, task in enumerate(pending)}
             tasks = [t for t in self.tasks.values()
                      if not status or t.status.value == status]
             tasks.sort(key=lambda t: (0, positions[t.id]) if t.id in positions
