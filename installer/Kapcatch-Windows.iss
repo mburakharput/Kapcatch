@@ -108,9 +108,9 @@ begin
     UpgradeInstallSucceeded := True;
   if CurStep = ssPostInstall then
   begin
-    PowerShellExe := ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe');
+    PowerShellExe := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
     VerifyArgs := '-NoProfile -ExecutionPolicy Bypass -File "' +
-      ExpandConstant('{tmp}\\verify-installed.ps1') + '" -InstallDir "' +
+      ExpandConstant('{tmp}\verify-installed.ps1') + '" -InstallDir "' +
       ExpandConstant('{app}') + '"';
     if (not Exec(PowerShellExe, VerifyArgs, '', SW_HIDE,
                  ewWaitUntilTerminated, Code)) or (Code <> 0) then
@@ -139,11 +139,11 @@ var
   PowerShellExe: String;
   ResultCode: Integer;
 begin
-  if not FileExists(ExpandConstant('{tmp}\\upgrade-rollback.ps1')) then
+  if not FileExists(ExpandConstant('{tmp}\upgrade-rollback.ps1')) then
     Exit;
-  PowerShellExe := ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe');
+  PowerShellExe := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
   Parameters := '-NoProfile -ExecutionPolicy Bypass -File "' +
-    ExpandConstant('{tmp}\\upgrade-rollback.ps1') + '" -InstallDir "' +
+    ExpandConstant('{tmp}\upgrade-rollback.ps1') + '" -InstallDir "' +
     ExpandConstant('{app}') + '"';
   if UpgradeInstallSucceeded then
     Parameters := Parameters + ' -Commit';
