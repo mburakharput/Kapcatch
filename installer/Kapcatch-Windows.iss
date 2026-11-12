@@ -67,6 +67,7 @@ Filename: "{app}\Kapcatch.exe"; Parameters: "{code:BrowserSetupArgs}"; Descripti
 [Code]
 var
   UpgradeInstallSucceeded: Boolean;
+  UpgradeInstallStarted: Boolean;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -104,6 +105,8 @@ var
   VerifyArgs: String;
   PowerShellExe: String;
 begin
+  if CurStep = ssInstall then
+    UpgradeInstallStarted := True;
   if CurStep = ssDone then
     UpgradeInstallSucceeded := True;
   if CurStep = ssPostInstall then
@@ -145,7 +148,7 @@ begin
   Parameters := '-NoProfile -ExecutionPolicy Bypass -File "' +
     ExpandConstant('{tmp}\upgrade-rollback.ps1') + '" -InstallDir "' +
     ExpandConstant('{app}') + '"';
-  if UpgradeInstallSucceeded then
+  if UpgradeInstallSucceeded or (not UpgradeInstallStarted) then
     Parameters := Parameters + ' -Commit';
   if (not Exec(PowerShellExe, Parameters, '', SW_HIDE,
                ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
