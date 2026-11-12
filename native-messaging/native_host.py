@@ -68,6 +68,8 @@ def dispatch(msg):
         from folder_policy import validate_folder
         return {'path': validate_folder(os.path.expandvars(downloads))}
     if kind == 'video_tool':
+        if msg.get('userConfirmed') is not True:
+            raise ValueError('Video düzenleme için kullanıcı onayı gerekli')
         from video_tools import process_video
         task_id = msg.get('taskId')
         if task_id is not None:
