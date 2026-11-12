@@ -170,7 +170,12 @@ def download_file(url, destination, *, user_confirmed=False, connections=4,
     identity={"url":url,"size":size,"etag":metadata["etag"],
               "last_modified":metadata["last_modified"],"segments":parts}
     # Only trust durable segments when at least one server validator is present.
-    verified_identity=bool(identity["etag"] or identity["last_modified"])
+    # RFC weak ETags cannot prove byte-for-byte identity for If-Range.
+    strong_etag = identity["etag"] if (
+        isinstance(identity["etag"], str)
+        and not identity["etag"].strip().startswith("W/")
+    ) else None
+    verified_identity=bool(strong_etag or identity["last_modified"])
     completed=set()
     segment_hashes = {}
     if metadata["ranges"] and verified_identity and partial.exists() and state_path.exists():
