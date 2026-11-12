@@ -1,5 +1,6 @@
 # Post-install payload and motor-health check. No download is initiated.
-param([Parameter(Mandatory=$true)][string]$InstallDir)
+param([Parameter(Mandatory=$true)][string]$InstallDir,
+      [string]$ExpectedVersion='0.4.0-rc1')
 $ErrorActionPreference='Stop'
 $engine=$null
 $previousHome=$env:KLIPIVO_HOME
@@ -11,7 +12,7 @@ try {
         throw 'Bileşen SHA-256 manifesti eksik'
     }
     $manifest=Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($manifest.version -ne '0.4.0-rc1') { throw 'Kurulan bileşen sürümü uyumsuz' }
+    if ($manifest.version -ne $ExpectedVersion) { throw 'Kurulan bileşen sürümü uyumsuz' }
     $root=$install.TrimEnd('\')+'\'
     foreach ($entry in $manifest.files.PSObject.Properties) {
         $name=[string]$entry.Name
