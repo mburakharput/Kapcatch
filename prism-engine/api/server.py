@@ -309,6 +309,19 @@ def create_app(task_manager: TaskManager) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(409, str(exc))
 
+    @app.get('/api/settings/concurrency')
+    async def get_concurrency():
+        return {'workers':task_manager.workers_count,'min':1,'max':8}
+
+    @app.post('/api/settings/concurrency')
+    async def set_concurrency(req: dict):
+        if req.get('user_confirmed') is not True:
+            raise HTTPException(409,'Eşzamanlı indirme ayarı için kullanıcı onayı gerekli')
+        try:
+            return await task_manager.set_worker_count(req.get('workers'))
+        except ValueError as exc:
+            raise HTTPException(409,str(exc))
+
     @app.post('/api/task/{task_id}/move')
     async def move_pending_task(task_id: str, req: dict):
         if req.get('user_confirmed') is not True:
