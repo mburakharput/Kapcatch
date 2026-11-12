@@ -158,6 +158,10 @@ def download_file(url, destination, *, user_confirmed=False, connections=4,
         raise ValueError("Geçerli kayıt dosyası yolu seçin")
     partial=target.with_name(target.name+".kapcatch.part")
     state_path=target.with_name(target.name+".kapcatch.resume.json")
+    # A stale junction/symlink at a sidecar path must never redirect writes
+    # outside the user-selected output folder.
+    if partial.is_symlink() or state_path.is_symlink():
+        raise ValueError("Geçici indirme dosyası güvenli değil: sembolik bağlantı bulundu")
     cancel=cancel or threading.Event()
     if target.exists():
         raise FileExistsError("Hedef dosya zaten bulunuyor; üzerine yazılmayacak")
@@ -340,6 +344,8 @@ def download_file(url, destination, *, user_confirmed=False, connections=4,
             raise ValueError("SHA-256 uyuşmazlığı; dosya tamamlanmış sayılmadı")
         if target.exists():
             raise FileExistsError("Hedef dosya işlem sırasında oluştu; üzerine yazılmayacak")
+        if partial.is_symlink() or target.is_symlink():
+            raise ValueError("Tamamlanacak dosya yolu güvenli değil")
         os.replace(partial,target)
         state_path.unlink(missing_ok=True)
         return {"success":True,"output_file":str(target),"bytes_received":actual,
