@@ -751,6 +751,12 @@ class Kapcatch(QMainWindow):
         pause = QPushButton('HTTP duraklat')
         pause.clicked.connect(self.pause_http)
         controls.addWidget(pause)
+        up = QPushButton('Sırada öne al')
+        up.clicked.connect(lambda: self.move_pending('up'))
+        controls.addWidget(up)
+        down = QPushButton('Sırada geri al')
+        down.clicked.connect(lambda: self.move_pending('down'))
+        controls.addWidget(down)
         controls.addStretch()
         layout.addLayout(controls)
         area.addWidget(frame)
@@ -1167,6 +1173,21 @@ class Kapcatch(QMainWindow):
         self.work(lambda: api('/api/task', payload),
                   lambda _: (self.http_url.clear(), self.refresh()),
                   self.failure)
+
+    def move_pending(self, direction):
+        selected=self.active_list.currentItem()
+        if selected is None:
+            self.failure('Önce bekleyen bir görevi seçin.')
+            return
+        task=selected.data(Qt.ItemDataRole.UserRole) or {}
+        if task.get('status')!='pending':
+            self.failure('Yalnızca bekleyen görevlerin sırası değiştirilebilir.')
+            return
+        task_id=task.get('id')
+        if task_id and direction in ('up','down'):
+            self.work(lambda: api('/api/task/'+task_id+'/move',
+                                  {'user_confirmed':True,'direction':direction}),
+                      lambda _: self.refresh(),self.failure)
 
     def pause_http(self):
         selected = self.active_list.currentItem()
