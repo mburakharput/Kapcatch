@@ -83,6 +83,9 @@ class PersistenceTests(unittest.IsolatedAsyncioTestCase):
         await manager.move_pending_task(a.id,'down')
         self.assertEqual([x.id for x in manager.queue._queue],[c.id,b.id,a.id])
         self.assertEqual(manager.queue.qsize(),3)
+        tasks=await manager.list_tasks()
+        self.assertEqual([t['id'] for t in tasks],[c.id,b.id,a.id])
+        self.assertEqual([t['queue_position'] for t in tasks],[1,2,3])
         self.assertEqual(a.status,TaskStatus.PENDING)
         with self.assertRaisesRegex(ValueError,'yönü'):
             await manager.move_pending_task(a.id,'invalid')
