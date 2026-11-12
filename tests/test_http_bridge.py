@@ -42,5 +42,20 @@ class NativeHttpBridgeTests(unittest.TestCase):
                     send.assert_called_with("POST",f"/api/task/task_123/{kind}",{"user_confirmed":True})
                     send.reset_mock()
 
+    def test_pending_queue_move_requires_user_confirmation(self):
+        with patch.object(native_host,"request",return_value={"queue_position":1}) as send:
+            with self.assertRaisesRegex(ValueError,"onayı"):
+                native_host.dispatch({"type":"move","taskId":"task_123","direction":"up"})
+            send.assert_not_called()
+            with self.assertRaisesRegex(ValueError,"yönü"):
+                native_host.dispatch({"type":"move","taskId":"task_123",
+                                      "direction":"sideways","userConfirmed":True})
+            send.assert_not_called()
+            response=native_host.dispatch({"type":"move","taskId":"task_123",
+                                           "direction":"first","userConfirmed":True})
+            self.assertEqual(response["queue_position"],1)
+            send.assert_called_once_with("POST","/api/task/task_123/move",
+                                         {"user_confirmed":True,"direction":"first"})
+
 if __name__=="__main__":
     unittest.main()
