@@ -139,6 +139,8 @@ export type MessageType =
   | 'ARCHIVE_IMAGES'
   | 'PICK_FOLDER'
   | 'VALIDATE_FOLDER'
+  | 'VIDEO_CONTROL'
+  | 'VIDEO_TOOL'
   | 'SCAN_PAGE'
   | 'PAGE_MEDIA_FOUND'
   | 'START_DOWNLOAD'
