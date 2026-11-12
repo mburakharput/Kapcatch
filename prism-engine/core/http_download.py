@@ -172,14 +172,40 @@ def download_file(url, destination, *, user_confirmed=False, connections=4,
     # Only trust durable segments when at least one server validator is present.
     verified_identity=bool(identity["etag"] or identity["last_modified"])
     completed=set()
+    segment_hashes = {}
     if metadata["ranges"] and verified_identity and partial.exists() and state_path.exists():
         try:
             saved=json.loads(state_path.read_text(encoding="utf-8"))
             if all(saved.get(k)==v for k,v in identity.items() if k!="segments") \
                 and [list(segment) for segment in parts]==saved.get("segments") \
                 and partial.stat().st_size==size:
-                completed={int(i) for i in saved.get("completed",[])
-                           if type(i) is int and 0<=i<len(parts)}
+                # Never reuse a segment whose durable bytes cannot be
+                # authenticated. Legacy snapshots without segment hashes
+                # intentionally re-download the uncertain ranges.
+                stored_hashes = saved.get("segment_sha256", {})
+                if isinstance(stored_hashes, dict):
+                    with partial.open("rb") as stream:
+                        for i in saved.get("completed", []):
+                            if type(i) is not int or not 0<=i<len(parts):
+                                continue
+                            digest = stored_hashes.get(str(i))
+                            if not isinstance(digest, str) or not re.fullmatch(
+                                r"[0-9a-f]{64}", digest
+                            ):
+                                continue
+                            first, last = parts[i]
+                            stream.seek(first)
+                            hasher = hashlib.sha256()
+                            remaining = last - first + 1
+                            while remaining:
+                                block = stream.read(min(CHUNK, remaining))
+                                if not block:
+                                    break
+                                hasher.update(block)
+                                remaining -= len(block)
+                            if remaining == 0 and hasher.hexdigest() == digest:
+                                completed.add(i)
+                                segment_hashes[i] = digest
         except (OSError,ValueError,TypeError):
             completed=set()
     if not completed:
@@ -229,6 +255,7 @@ def download_file(url, destination, *, user_confirmed=False, connections=4,
                         int(match.group(1)),int(match.group(2)),int(match.group(3))
                     )!=(first,last,size):
                         raise RangeRejected("Sunucu aralık içeriğini değiştirdi")
+                    segment_digest = hashlib.sha256()
                     with partial.open("r+b") as output:
                         output.seek(first)
                         while received<limit:
@@ -238,13 +265,19 @@ def download_file(url, destination, *, user_confirmed=False, connections=4,
                             if not block:
                                 raise IOError("İndirilen parça eksik kaldı")
                             output.write(block)
+                            segment_digest.update(block)
                             received+=len(block)
                         output.flush()
                         os.fsync(output.fileno())
                 with lock:
+                    # Write the segment digest in the same atomic checkpoint
+                    # as completion; a crash cannot certify unwritten bytes.
+                    segment_hashes[index] = segment_digest.hexdigest()
                     completed.add(index)
                     _atomic_json(state_path,{**identity,"segments":[list(x) for x in parts],
-                                            "completed":sorted(completed)})
+                                            "completed":sorted(completed),
+                                            "segment_sha256":{str(i):segment_hashes[i]
+                                                              for i in sorted(completed)}})
                 publish(limit)
                 return
             except (DownloadCancelled,RangeRejected):
