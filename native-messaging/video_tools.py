@@ -69,7 +69,7 @@ $d.Dispose()
 
 def build_ffmpeg_command(ffmpeg: Path, source: Path, output: Path, operation: str,
                          start: float, end: float | None, fps: int, width: int) -> list[str]:
-    args = [str(ffmpeg), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+    args = [str(ffmpeg), "-hide_banner", "-nostdin", "-loglevel", "error", "-n",
             "-ss", str(start), "-i", str(source)]
     if operation == "frame":
         return args + ["-frames:v", "1", str(output)]
