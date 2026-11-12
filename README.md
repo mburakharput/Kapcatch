@@ -2,6 +2,20 @@
 
 Tarayıcı eklentisinin **Araçlar** sekmesinde:
 
+Tarayıcıdaki sosyal medya videosu için GIF/MP4 hazırlama: GIF / Kesme
+bölümündeki **Kaynak video** menüsünden "Açık sekmedeki video" veya
+"Algılanan video" seç. Başlangıç-bitiş aralığı belirleyip "GIF oluştur"
+düğmesine bas. Desteklenen HTTPS sayfa bağlantıları (YouTube, X/Twitter,
+Instagram, TikTok, Facebook, Vimeo, Reddit, Pinterest) Native Host v7
+tarafından yt-dlp ile çözümlenir; yalnızca seçilen en fazla 30 saniyelik
+bölüm geçici çalışma klasörüne alınır, FFmpeg ile dönüştürülür ve
+İndirilenler klasörüne kaydedilir. Geçici kaynak silinir, kaynak video
+indirme geçmişine eklenmez. Site kimlik doğrulaması, DRM, oturum veya
+oynatıcı kısıtlamaları nedeniyle her video işlenemeyebilir. Bu özellik
+güncel Native Host kurulmadan çalışmaz.
+
+
+
 - **Oynatma:** açık sekmedeki görünür HTML5 videoya 0.5x–3x hız,
   ses seviyesi/sessize alma ve A–B tekrar uygulanır. Sayfa içi oynatıcı
   teknik olarak izin vermiyorsa uyarı gösterilir.
@@ -15,7 +29,7 @@ Tarayıcı eklentisinin **Araçlar** sekmesinde:
   MP4 kesme de en fazla 30 saniyedir. Kare alma için başlangıç saniyesi yeterlidir.
 
 **Önemli:** Yerel GIF, MP4 ve kare işlemleri Native Messaging host'un
-yeni sürümünü (bridge_protocol_version = 6) ve FFmpeg'i gerektirir.
+yeni sürümünü (bridge_protocol_version = 7) ve FFmpeg'i gerektirir.
 Sadece Başlat.bat ile açılan Python kaynak önizlemesinde tarayıcı
 entegrasyonu tam kurulu olmayabilir. Native Host işlevlerini test etmek
 için doğrulanmış Windows kurulum paketini hazırlayın; uzantıyı
