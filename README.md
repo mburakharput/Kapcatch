@@ -1,3 +1,34 @@
+## Video Araçları (Kapcatch 0.4.0 RC1)
+
+Tarayıcı eklentisinin **Araçlar** sekmesinde:
+
+- **Oynatma:** açık sekmedeki görünür HTML5 videoya 0.5x–3x hız,
+  ses seviyesi/sessize alma ve A–B tekrar uygulanır. Sayfa içi oynatıcı
+  teknik olarak izin vermiyorsa uyarı gösterilir.
+- **Sayfadaki kare:** aktif videonun görünen alanı kullanıcı tıklamasıyla
+  PNG olarak Chrome/Edge İndirilenler'e kaydedilir. Korunan video oynatıcıları
+  veya çapraz kaynak iframe'lerde bu yöntem kullanılamayabilir.
+- **GIF oluştur / MP4 kes / PNG kare al:** Kapcatch ile tamamlanmış bir
+  video indirmesi seçilir veya Windows dosya seçicisiyle yerel video açılır.
+  İşlem FFmpeg ile, orijinale dokunmadan, yeni dosyada yürütülür. GIF
+  kesiti en fazla 30 saniye; 320/480/640/960 piksel ve 8/12/15/20 FPS.
+  MP4 kesme de en fazla 30 saniyedir. Kare alma için başlangıç saniyesi yeterlidir.
+
+**Önemli:** Yerel GIF, MP4 ve kare işlemleri Native Messaging host'un
+yeni sürümünü (bridge_protocol_version = 6) ve FFmpeg'i gerektirir.
+Sadece Başlat.bat ile açılan Python kaynak önizlemesinde tarayıcı
+entegrasyonu tam kurulu olmayabilir. Native Host işlevlerini test etmek
+için doğrulanmış Windows kurulum paketini hazırlayın; uzantıyı
+prism-extension/dist klasöründen yeniden yükleyin ve tarayıcının
+güvenlik onaylarını verin. Tarayıcı oynatma kontrolleri için yerel motor
+gerekmez.
+
+Yerel kaynak testi (GitHub Actions tetiklemez):
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\verify-source.ps1
+
+Python, FFmpeg, npm ve diğer bağımlılıkların yerel bilgisayarda bulunması gerekir.
+
 # Kapcatch
 
 ## Windows'ta test (GitHub Actions olmadan)
