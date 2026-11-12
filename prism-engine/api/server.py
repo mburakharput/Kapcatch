@@ -59,6 +59,8 @@ class TaskResponse(BaseModel):
     max_height: Optional[int] = None
     audio_bitrate: Optional[int] = None
     page_url: Optional[str] = None
+    file_name: Optional[str] = None
+    http_connections: Optional[int] = None
     status: str
     phase: str
     progress: Optional[float] = None  # None = toplam bilinmiyor, yüzde üretme
@@ -279,6 +281,8 @@ def create_app(task_manager: TaskManager) -> FastAPI:
             max_height=task.max_height,
             audio_bitrate=task.audio_bitrate,
             page_url=task.page_url,
+            file_name=task.file_name,
+            http_connections=task.http_connections,
             status=task.status.value,
             phase=task.phase,
             progress=task.progress,
@@ -378,6 +382,8 @@ def create_app(task_manager: TaskManager) -> FastAPI:
                 max_height=task_dict.get('max_height'),
                 audio_bitrate=task_dict.get('audio_bitrate'),
                 page_url=task_dict.get('page_url'),
+                file_name=task_dict.get('file_name'),
+                http_connections=task_dict.get('http_connections'),
                 status=task_dict['status'],
                 phase=task_dict['phase'],
                 progress=task_dict['progress'],
