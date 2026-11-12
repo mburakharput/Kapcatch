@@ -156,12 +156,23 @@ async function handleMessage(
       }
       case 'VIDEO_TOOL': {
         const p = message.payload as {operation?:'gif'|'clip'|'frame';start?:number;
-          end?:number;fps?:number;width?:number;taskId?:string;userConfirmed?:boolean};
+          end?:number;fps?:number;width?:number;taskId?:string;
+          sourceMode?:'social'|'local';pageUrl?:string;tabId?:number;
+          userConfirmed?:boolean};
         if (!p || p.userConfirmed !== true)
           throw new Error('Video düzenleme için kullanıcı onayı gerekli');
+        if (p.sourceMode === 'social') {
+          if (!p.tabId || !Number.isInteger(p.tabId))
+            throw new Error('Aktif video sekmesi bulunamadı');
+          const active = await chrome.tabs.get(p.tabId);
+          if (!active.active || !active.url || !p.pageUrl ||
+              !sameOrigin(p.pageUrl, active.url))
+            throw new Error('Video kaynağı etkin tarayıcı sekmesiyle eşleşmiyor');
+          if (p.taskId) throw new Error('Sosyal medya ve kayıtlı indirme birlikte seçilemez');
+        }
         sendResponse({result:await nativeMessenger.videoTool(
           p.operation as 'gif'|'clip'|'frame', Number(p.start), Number(p.end),
-          Number(p.fps), Number(p.width), p.taskId)});
+          Number(p.fps), Number(p.width), p.taskId,p.sourceMode,p.pageUrl)});
         break;
       }
 
