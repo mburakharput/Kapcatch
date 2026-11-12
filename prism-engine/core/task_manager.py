@@ -532,7 +532,7 @@ class TaskManager:
                         continue
                     task_id = item.get('id')
                     if (not isinstance(task_id, str)
-                            or not re.fullmatch(r'task_[0-9a-f]{32}', task_id)
+                            or not re.fullmatch(r'task_[A-Za-z0-9_-]{1,123}', task_id)
                             or not isinstance(item.get('url'), str)
                             or not isinstance(item.get('media_type'), str)):
                         continue
