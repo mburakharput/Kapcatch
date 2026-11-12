@@ -64,7 +64,16 @@ def main():
     # Both native clients need the token before their first request.
     get_token()
 
-    # Logging
+    # Logging: rotating technical evidence, with signed links and tokens masked.
+    from logging.handlers import RotatingFileHandler
+    from core.safe_logging import SafeFormatter
+    formatter = SafeFormatter('[%(asctime)s] %(name)s - %(levelname)s - %(message)s')
+    for existing in logging.root.handlers:
+        existing.setFormatter(formatter)
+    file_log = RotatingFileHandler(config.LOGS_DIR / 'kapcatch-motor.log',
+                                   maxBytes=4*1024*1024, backupCount=4, encoding='utf-8')
+    file_log.setFormatter(formatter)
+    logging.root.addHandler(file_log)
     logging.root.setLevel(getattr(logging, args.log_level))
     logger.info(f'Prism Download Manager starting...')
 
