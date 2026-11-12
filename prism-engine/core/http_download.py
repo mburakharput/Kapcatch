@@ -44,12 +44,21 @@ def validate_public_url(url, *, allow_private=False):
         parsed = urlsplit(url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
             raise ValueError("Yalnızca HTTP/HTTPS bağlantıları desteklenir")
-        if parsed.port not in (None, 80, 443) and not allow_private:
-            raise ValueError("Standart olmayan ağ portu engellendi")
         host = parsed.hostname
         if not allow_private:
+            # Identify literal loopback/private addresses before enforcing the
+            # public-port policy. An ephemeral test port must not conceal the
+            # underlying private-network refusal.
             if host.lower() in ("localhost", "localhost.localdomain"):
                 raise ValueError("Yerel adresler indirilemez")
+            try:
+                literal = ipaddress.ip_address(host.split("%", 1)[0])
+            except ValueError:
+                literal = None
+            if literal is not None and not literal.is_global:
+                raise ValueError("Özel/yerel ağ adreslerine indirme yapılamaz")
+            if parsed.port not in (None, 80, 443):
+                raise ValueError("Standart olmayan ağ portu engellendi")
             addresses = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80),
                                            type=socket.SOCK_STREAM)
             if not addresses:
