@@ -117,7 +117,7 @@ python -c "import PySide6"
 if ($LASTEXITCODE -ne 0) { throw 'PySide6 is missing; rerun without -UseInstalledDependencies' }
 Push-Location (Join-Path $root 'desktop')
 try {
-  python -m PyInstaller --noconfirm --clean --onefile --windowed --name Kapcatch --version-file ..\branding\windows-version.txt --icon ..\branding\kapcatch.ico --add-data "..\branding\kapcatch.png:branding" --add-data "${pinPath}:." --add-data "${versionPath}:." kapcatch_qt.py
+  python -m PyInstaller --noconfirm --clean --onefile --windowed --name Kapcatch --version-file ..\branding\windows-version.txt --icon ..\branding\kapcatch.ico --add-data "..\branding\kapcatch.png;branding" --add-data "${pinPath};." --add-data "${versionPath};." kapcatch_qt.py
   if ($LASTEXITCODE -ne 0) {throw 'desktop build failed'}
   New-Item -ItemType Directory -Force -Path (Join-Path $target 'desktop') | Out-Null
   Copy-Item -LiteralPath (Join-Path (Get-Location) 'dist\Kapcatch.exe') -Destination (Join-Path $target 'desktop\Kapcatch.exe') -Force
