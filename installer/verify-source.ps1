@@ -31,6 +31,7 @@ try {
     '.\prism-engine\core\image_download.py',
     '.\prism-engine\core\media_engine.py',
     '.\prism-engine\core\http_download.py',
+    '.\prism-engine\core\safe_logging.py',
     '.\prism-engine\core\task_manager.py',
     '.\native-messaging\native_host.py',
     '.\native-messaging\bridge_contract.py',
@@ -45,6 +46,7 @@ try {
     'test_media_snapshot.py',
     'test_direct_image_04.py',
     'test_native_bridge.py',
+    'test_http_bridge.py',
     'test_bridge_contract.py',
     'test_desktop_qt_smoke.py',
     'test_media_cards_04.py',
@@ -73,7 +75,8 @@ try {
   Push-Location .\prism-engine
   try {
     $suite = @('tests.test_persistence_regression','tests.test_http_download',
-               'tests.test_http_task_integration','tests.test_format_variants',
+               'tests.test_http_task_integration','tests.test_http_api',
+               'tests.test_format_variants',
                'tests.test_ytdlp_command_fix',
                'tests.test_consent','tests.test_x_formats')
     if (!$SkipAudioConversion) { $suite += 'tests.test_processing' }
