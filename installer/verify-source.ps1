@@ -50,6 +50,7 @@ try {
     'test_http_bridge.py',
     'test_bridge_contract.py',
     'test_installer_pipeline_contract.py',
+    'test_packpilot_contract.py',
     'test_safe_logging.py',
     'test_desktop_qt_smoke.py',
     'test_media_cards_04.py',
