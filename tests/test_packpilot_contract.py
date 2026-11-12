@@ -52,9 +52,7 @@ class PackPilotContract(unittest.TestCase):
                          .split("def _asset",1)[0])
         self.assertIn('tag.startswith(cfg["tag_prefix"])',updater)
         self.assertIn('if not isinstance(releases, list):',updater)
-        self.assertIn('if release.get("draft")',updater.replace(
-            'release.get("draft") or release.get("prerelease")',
-            'if release.get("draft")'))
+        self.assertIn('release.get("draft") or release.get("prerelease")',updater)
 
     def test_sources_exclude_release_and_private_key_from_git(self):
         build=read("installer/build-windows.ps1")
