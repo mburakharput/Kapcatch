@@ -19,25 +19,36 @@
     "bytes": null
   },
   "checks": {
-    "sourceCi": "pending-windows-execution-after-new-changes",
+    "sourceCi": "pending-rerun-after-signed-updater-changes",
     "browserLiveAcceptance": "not-run",
     "installerWindowsAcceptance": "not-run",
-    "latestSourceRegression": "not-yet-run-after-stability-hotfixes",
+    "latestSourceRegression": "previous-pass-user-reported-new-updater-tests-unrun",
     "repositoryStructuralChecks": "22 of 22 passed",
     "githubActions": "disabled-by-request",
-    "windowsSourceSmoke": "pending",
+    "windowsSourceSmoke": "pending-after-updater-changes",
     "videoToolsStructuralChecks": "20 passed",
     "videoToolsFfmpegCommands": "three formats verified on synthetic sample",
     "videoToolsWindowsAcceptance": "not-run",
     "extensionLiveAcceptance": "not-run",
     "protocolContract": "canonical-v7-source-checked-windows-pending",
-    "stabilityFixes": "startup-worker-order;isolated-installer-health;sha256-resume;symlink-guard;queue-order;worker-settings"
+    "stabilityFixes": "startup-worker-order;isolated-installer-health;sha256-resume;symlink-guard;queue-order;worker-settings",
+    "signedUpdater": {
+      "startupCheck": true,
+      "githubStableRelease": true,
+      "sha256": true,
+      "authenticodePinnedSigner": true,
+      "userConfirmedInstall": true,
+      "realCertificateConfigured": false,
+      "liveWindowsAcceptance": "not-run"
+    }
   },
   "constraints": [
     "Only user-confirmed downloads",
     "No browser policy bypass",
     "Protected/local media snapshot API",
-    "Do not publish release before Windows acceptance"
+    "Do not publish release before Windows acceptance",
+    "No silent installer download or execution",
+    "Code-signing private key must never be committed to GitHub"
   ],
   "testCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\installer\\test-windows.ps1",
   "features": {
