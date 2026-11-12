@@ -45,6 +45,27 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([snapshot['bytes_received'] for snapshot in snapshots], [50, 100, 110])
             self.assertEqual(snapshots[-1]['total_bytes'], 120)
 
+    async def test_many_progress_events_keep_bounded_diagnostics(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output=Path(folder)/'complete.mp4'
+            output.write_bytes(b'valid')
+            process=FakeProcess('')
+            process.stdout,process.stderr=asyncio.StreamReader(),asyncio.StreamReader()
+            events=('PRISM_PROGRESS:1%|1MiB/s|00:10|avc1|none|137|1|100\\n'*2500)
+            process.stdout.feed_data((events+
+                'PRISM_OUTPUT:'+json.dumps(str(output))+'\\n').encode())
+            process.stdout.feed_eof()
+            process.stderr.feed_eof()
+            async def wait():
+                return 0
+            process.wait=wait
+            with patch('core.process_manager.asyncio.create_subprocess_exec',
+                       return_value=process):
+                result=await ProcessManager().run_yt_dlp(
+                    'https://example.org/video','best','out')
+            self.assertTrue(result['success'],result.get('error'))
+            self.assertLess(len(result['stdout'].splitlines()),2100)
+
     async def test_download_is_not_simulated_and_reports_real_file(self):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / 'Şampiyonlar Ligi – Çorum.mp4'
