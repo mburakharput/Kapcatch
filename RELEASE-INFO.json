@@ -2,14 +2,14 @@
   "product": "Kapcatch",
   "version": "0.4.0-rc1",
   "date": "2026-11-12",
-  "status": "source-candidate-video-tools-awaiting-local-validation",
+  "status": "0.4.0-rc1-stability-hardening-in-progress",
   "platform": "Windows x64",
   "components": {
     "desktop": "0.4.0",
     "extension": "0.4.0",
     "engine": "0.4.0",
     "nativeHost": "0.4.0",
-    "nativeProtocol": 5,
+    "nativeProtocol": 7,
     "ytDlpSidecar": "verified-update-with-bundled-fallback"
   },
   "installer": {
@@ -29,7 +29,8 @@
     "videoToolsStructuralChecks": "20 passed",
     "videoToolsFfmpegCommands": "three formats verified on synthetic sample",
     "videoToolsWindowsAcceptance": "not-run",
-    "extensionLiveAcceptance": "not-run"
+    "extensionLiveAcceptance": "not-run",
+    "protocolContract": "canonical-v7-source-checked-windows-pending"
   },
   "constraints": [
     "Only user-confirmed downloads",
@@ -44,7 +45,7 @@
       "frame": "tab-screenshot-and-ffmpeg-local-extract",
       "gif": "ffmpeg-local-source-or-completed-download",
       "clip": "ffmpeg-mp4-local-source-or-completed-download",
-      "nativeProtocol": 6,
+      "nativeProtocol": 7,
       "userConfirmed": true
     }
   }
