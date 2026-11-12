@@ -13,7 +13,7 @@ ROOT = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) el
 TOKEN = Path(os.environ.get('KLIPIVO_HOME', str(Path.home() / '.prism'))) / 'engine-token'
 PORT = int(os.environ.get('KLIPIVO_PORT', '9999'))
 BASE = f'http://127.0.0.1:{PORT}'
-BRIDGE_PROTOCOL_VERSION = 7
+from bridge_contract import BRIDGE_PROTOCOL_VERSION, BRIDGE_MISMATCH_ERROR
 
 def request(method, route, payload=None):
     if not route.startswith('/api/'):
