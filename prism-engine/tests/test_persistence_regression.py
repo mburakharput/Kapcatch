@@ -67,6 +67,25 @@ class PersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(task.id,restored.tasks)
         self.assertEqual(restored.get_task(task.id).status,TaskStatus.AWAITING)
 
+    async def test_pending_queue_reorder_is_explicit_and_stable(self):
+        manager=self.manager()
+        a=await manager.create_task('https://example.com/a.mp4',
+                                    'video',output_dir=self.temp.name)
+        b=await manager.create_task('https://example.com/b.mp4',
+                                    'video',output_dir=self.temp.name)
+        c=await manager.create_task('https://example.com/c.mp4',
+                                    'video',output_dir=self.temp.name)
+        self.assertEqual([x.id for x in manager.queue._queue],[a.id,b.id,c.id])
+        result=await manager.move_pending_task(c.id,'first')
+        self.assertEqual(result['queue_position'],1)
+        self.assertEqual([x.id for x in manager.queue._queue],[c.id,a.id,b.id])
+        await manager.move_pending_task(a.id,'down')
+        self.assertEqual([x.id for x in manager.queue._queue],[c.id,b.id,a.id])
+        self.assertEqual(manager.queue.qsize(),3)
+        self.assertEqual(a.status,TaskStatus.PENDING)
+        with self.assertRaisesRegex(ValueError,'yönü'):
+            await manager.move_pending_task(a.id,'invalid')
+
     async def test_terminal_task_not_requeued(self):
         m = self.manager()
         task = await m.create_task('https://example.com/media.mp4', 'video', output_dir=self.temp.name)
