@@ -3,6 +3,7 @@ import styles from '../styles/VideoToolsTab.module.css';
 import type {DownloadTask} from '../../shared/types';
 
 type Operation = 'gif' | 'clip' | 'frame';
+type ToolView = 'playback' | 'edit' | 'frame';
 type VideoStatus = {
   ok:boolean; error?:string; speed?:number; volume?:number;
   muted?:boolean; currentTime?:number; duration?:number|null;
@@ -23,6 +24,7 @@ function send<T>(type:string,payload:unknown):Promise<T> {
 
 export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;completedVideos:DownloadTask[]}):React.ReactElement {
   const [status,setStatus] = useState<VideoStatus|null>(null);
+  const [activeView,setActiveView] = useState<ToolView>('playback');
   const [busy,setBusy] = useState(false);
   const [sourceTask,setSourceTask] = useState('');
   const [message,setMessage] = useState('');
@@ -140,10 +142,29 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
     }
   }
 
+  const sourcePicker = <label className={styles.sourceLabel}>Kaynak video
+    <select value={sourceTask} onChange={e=>setSourceTask(e.target.value)}>
+      <option value="">Bilgisayarımdan dosya seç…</option>
+      {completedVideos.filter(task=>task.motorTaskId && task.status==='completed').map(task=>
+        <option key={task.id} value={task.motorTaskId}>{task.filename || task.url}</option>)}
+    </select>
+  </label>;
+
   return <section className={styles.tools} aria-label="Video araçları">
-    <div className={styles.card}>
+    <div className={styles.toolTabs} role="tablist" aria-label="Video aracı seçimi">
+      {([
+        ['playback','Oynatma'],
+        ['edit','GIF / Kesme'],
+        ['frame','Kare Yakala'],
+      ] as const).map(([id,title])=><button key={id} type="button" role="tab"
+        aria-selected={activeView===id}
+        className={activeView===id?styles.toolTabActive:styles.toolTab}
+        onClick={()=>{setActiveView(id);setMessage('');}}>{title}</button>)}
+    </div>
+
+    {activeView==='playback' && <div className={styles.card} role="tabpanel">
       <h3>Oynatma kontrolü</h3>
-      <p className={styles.hint}>Açık sekmedeki görünür HTML5 video üzerinde uygulanır.</p>
+      <p className={styles.hint}>Açık sekmedeki videoyu kontrol et. Bu işlem video indirmez.</p>
       <button className={styles.secondary} onClick={()=>void control({action:'status'})} disabled={!tabId}>Videoyu algıla / yenile</button>
       {status?.ok && <p className={styles.detail}>Konum: {(status.currentTime||0).toFixed(1)} sn ·
         Hız: {status.speed}x {status.duration!=null?' · Süre: '+status.duration.toFixed(1)+' sn':''}</p>}
@@ -162,12 +183,10 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
         <button className={styles.secondary} onClick={()=>void control({action:'mute',value:!status?.muted})}
           disabled={!tabId}>{status?.muted?'Sesi aç':'Sessiz'}</button>
       </div>
-      <button className={styles.secondary} onClick={()=>void capturePageFrame()}
-        disabled={!tabId||busy}>Sayfadaki video karesini PNG kaydet</button>
       <h4>A–B tekrar</h4>
       <div className={styles.inline}>
-        <label>Başla <input type="number" min="0" step="0.1" value={start} onChange={e=>setStart(e.target.value)}/></label>
-        <label>Bitir <input type="number" min="0" step="0.1" value={end} onChange={e=>setEnd(e.target.value)}/></label>
+        <label>Başlangıç (sn) <input type="number" min="0" step="0.1" value={start} onChange={e=>setStart(e.target.value)}/></label>
+        <label>Bitiş (sn) <input type="number" min="0" step="0.1" value={end} onChange={e=>setEnd(e.target.value)}/></label>
       </div>
       <div className={styles.inline}>
         <button className={styles.secondary} onClick={()=>void markTime('start')} disabled={!tabId}>A = Şimdi</button>
@@ -178,17 +197,12 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
           disabled={!tabId||!validTime}>Tekrarla</button>
         <button className={styles.secondary} onClick={()=>void control({action:'clearLoop'})} disabled={!tabId}>Tekrarı kaldır</button>
       </div>
-    </div>
-    <div className={styles.card}>
-      <h3>GIF ve video düzenleme</h3>
-      <p className={styles.hint}>İndirdiğin veya bilgisayarında bulunan bir videoyu seç. FFmpeg, sadece seçtiğin bölümü işler. Kaynak dosya değiştirilmez.</p>
-      <label className={styles.sourceLabel}>Kaynak video
-        <select value={sourceTask} onChange={e=>setSourceTask(e.target.value)}>
-          <option value="">Bilgisayarımdan dosya seç…</option>
-          {completedVideos.filter(task=>task.motorTaskId && task.status==='completed').map(task=>
-            <option key={task.id} value={task.motorTaskId}>{task.filename || task.url}</option>)}
-        </select>
-      </label>
+    </div>}
+
+    {activeView==='edit' && <div className={styles.card} role="tabpanel">
+      <h3>GIF / Video kesme</h3>
+      <p className={styles.hint}>İndirdiğin veya bilgisayarından seçtiğin bir videonun belirli bölümünü kaydet. Kaynak dosya korunur.</p>
+      {sourcePicker}
       <div className={styles.inline}>
         <label>Başlangıç (sn) <input type="number" min="0" step="0.1" value={start} onChange={e=>setStart(e.target.value)}/></label>
         <label>Bitiş (sn) <input type="number" min="0" step="0.1" value={end} onChange={e=>setEnd(e.target.value)}/></label>
@@ -204,10 +218,25 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
       <div className={styles.actions}>
         <button className={styles.primary} disabled={busy||!validTime} onClick={()=>void create('gif')}>GIF oluştur</button>
         <button className={styles.secondary} disabled={busy||!validTime} onClick={()=>void create('clip')}>MP4 kes</button>
-        <button className={styles.secondary} disabled={busy||!Number.isFinite(a)||a<0} onClick={()=>void create('frame')}>PNG kare al</button>
       </div>
-      <p className={styles.hint}>İndirdiğin videoyu listeden seçebilir veya bilgisayarından dosya açabilirsin. Dosya çıktısı kaynak videonun klasörüne yeni adla kaydedilir. İşlem yerel Native Host ve FFmpeg gerektirir.</p>
-    </div>
-    {message && <div role="status" className={styles.message}>{message}</div>}
+      <p className={styles.hint}>En fazla 30 saniye. Çıktı kaynak videonun klasörüne farklı adla kaydedilir. Native Host ve FFmpeg gerektirir.</p>
+    </div>}
+
+    {activeView==='frame' && <div className={styles.card} role="tabpanel">
+      <h3>Kare yakala</h3>
+      <p className={styles.hint}>Açık sayfadaki videodan veya bilgisayarındaki bir videodan PNG oluştur.</p>
+      <button className={styles.primary} onClick={()=>void capturePageFrame()}
+        disabled={!tabId||busy}>Sayfadaki video karesini PNG kaydet</button>
+      <div className={styles.divider} />
+      {sourcePicker}
+      <label>Görüntü alınacak saniye
+        <input type="number" min="0" step="0.1" value={start} onChange={e=>setStart(e.target.value)}/>
+      </label>
+      <button className={styles.secondary} disabled={busy||!Number.isFinite(a)||a<0}
+        onClick={()=>void create('frame')}>Yerel videodan PNG kare al</button>
+      <p className={styles.hint}>Sayfa karesi tarayıcıdan; yerel kare çıkarma Native Host ve FFmpeg üzerinden oluşturulur.</p>
+    </div>}
+
+    {message && <div role="status" aria-live="polite" className={styles.message}>{message}</div>}
   </section>;
 }
