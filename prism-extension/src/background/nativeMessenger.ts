@@ -64,13 +64,15 @@ export class NativeMessenger {
   }
 
   async videoTool(operation:'gif'|'clip'|'frame', start:number, end:number,
-                  fps:number, width:number, taskId?:string) {
+                  fps:number, width:number, taskId?:string,
+                  sourceMode?:'social'|'local', pageUrl?:string) {
     try {
-      return await this.send({type:'video_tool',operation,start,end,fps,width,taskId,userConfirmed:true});
+      return await this.send({type:'video_tool',operation,start,end,fps,width,
+        taskId,sourceMode,pageUrl,userConfirmed:true});
     } catch(error) {
       const message=error instanceof Error?error.message:String(error);
       if (/Bilinmeyen işlem|unknown (operation|action)/i.test(message)) {
-        throw new Error('Yerel Kapcatch bağlantı programı Video Araçları özelliğini desteklemiyor. Güncel Windows kurulumunu yükleyin.');
+        throw new Error('Yerel Kapcatch bağlantı programı bu video işlemini desteklemiyor. Native Host v7 içeren güncel Windows kurulumunu yükleyin.');
       }
       throw error;
     }
