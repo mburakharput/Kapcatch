@@ -10,6 +10,7 @@ ProcessManager — Alt process yönetimi (yt-dlp, gallery-dl, FFmpeg)
 """
 
 import asyncio
+from collections import deque
 import os
 
 async def stop_process(proc):
@@ -37,6 +38,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import config
 from core.x_post import canonical_x_post
 from core.platforms import platform_for_url
+from core.yt_dlp_sidecar import command_for_engine
+from core.safe_logging import redact_diagnostics
 
 logger = logging.getLogger(__name__)
 
@@ -56,8 +59,7 @@ class ProcessManager:
         # Always use the yt-dlp version belonging to this Prism build.
         # In development, use the current Python interpreter. In a PyInstaller
         # build, invoke our own frozen executable's yt-dlp CLI entry point.
-        self.yt_dlp_command = ([sys.executable, '--yt-dlp-cli'] if getattr(sys, 'frozen', False)
-                               else [sys.executable, '-m', 'yt_dlp'])
+        self.yt_dlp_command = command_for_engine()
         self.yt_dlp_path = self.yt_dlp_command[0]
         self.gallery_dl_command = ([sys.executable, '--gallery-dl-cli'] if getattr(sys, 'frozen', False)
                                    else [sys.executable, '-m', 'gallery_dl'])
@@ -89,15 +91,39 @@ class ProcessManager:
         entries = info.get('entries')
         if isinstance(entries, list):
             info = next((entry for entry in entries if entry and entry.get('formats')), info)
+        # Keep the existing grouped-by-height contract while exposing all
+        # real codec/FPS/HDR variants without inventing unavailable formats.
         formats = {}
         for f in info.get('formats', []):
             height = f.get('height')
             if not isinstance(height, int) or not 144 <= height <= 4320 or f.get('vcodec') == 'none':
                 continue
             direct_mp4 = f.get('ext') == 'mp4' and f.get('protocol') in ('https', 'http')
-            if height not in formats or direct_mp4:
-                formats[height] = {'height': height, 'fps': f.get('fps'), 'directMp4': direct_mp4,
-                                   'approximateSize': f.get('filesize') or f.get('filesize_approx')}
+            bitrate = f.get('filesize') if isinstance(f.get('filesize'), int) else None
+            estimated = f.get('filesize_approx') if isinstance(f.get('filesize_approx'), int) else None
+            variant = {
+                'formatId': str(f.get('format_id') or '')[:80],
+                'codec': str(f.get('vcodec') or 'bilinmiyor')[:80],
+                'fps': f.get('fps') if isinstance(f.get('fps'), (int, float)) else None,
+                'dynamicRange': str(f.get('dynamic_range') or 'SDR')[:25],
+                'extension': str(f.get('ext') or '')[:16],
+                'sizeBytes': bitrate if bitrate and bitrate > 0 else estimated,
+                'sizeIsEstimate': not bool(bitrate and bitrate > 0),
+                'hasAudio': f.get('acodec') not in ('none', None),
+                'directMp4': direct_mp4,
+            }
+            record = formats.setdefault(height, {
+                'height': height, 'fps': f.get('fps'), 'directMp4': False,
+                'approximateSize': None, 'variants': [],
+            })
+            if variant['formatId'] and not any(v['formatId'] == variant['formatId'] for v in record['variants']):
+                record['variants'].append(variant)
+            if direct_mp4 and not record['directMp4']:
+                record.update(fps=f.get('fps'), directMp4=True)
+            if not record['approximateSize'] and variant['sizeBytes']:
+                record['approximateSize'] = variant['sizeBytes']
+        for entry in formats.values():
+            entry['variants'].sort(key=lambda v: (not v['directMp4'], -(v['fps'] or 0)))
         return {'title':info.get('title'), 'formats':sorted(formats.values(),key=lambda x:-x['height'])}
 
     async def _extract_formats(self, command, url):
@@ -180,7 +206,9 @@ class ProcessManager:
             if extra_args:
                 cmd.extend(extra_args)
             
-            logger.info(f'▶️  yt-dlp başlatılıyor: {url} | format={format_spec}')
+            from urllib.parse import urlsplit
+            logger.info('▶️ yt-dlp başlatılıyor: host=%s | format=%s',
+                        urlsplit(url).hostname, format_spec)
             
             # Process çalıştır
             proc = await asyncio.create_subprocess_exec(
@@ -191,7 +219,9 @@ class ProcessManager:
             )
             
             # Stream real yt-dlp progress while keeping the complete diagnostics.
-            output_lines, error_lines = [], []
+            # Long-running downloads can emit thousands of progress updates.
+            # Keep bounded diagnostics; the final after_move path is printed last.
+            output_lines, error_lines = deque(maxlen=2000), deque(maxlen=2000)
             stream_sizes: dict[str, tuple[int, int | None]] = {}
             def report_line(line: str):
                 if not progress_callback:
@@ -268,15 +298,15 @@ class ProcessManager:
                 detail = result['stderr'] or result['stdout']
                 error_lines = [line.strip() for line in detail.splitlines() if 'ERROR:' in line]
                 summary = error_lines[-1] if error_lines else (detail.strip().splitlines()[-1] if detail.strip() else 'ayrinti yok')
-                result['error'] = f'yt-dlp exit code {proc.returncode}: {summary[:600]}'
-                logger.error('yt-dlp failed (%s): %s', proc.returncode, detail[-8000:])
+                result['error'] = f'yt-dlp exit code {proc.returncode}: {redact_diagnostics(summary)[:600]}'
+                logger.error('yt-dlp failed (%s): %s', proc.returncode, redact_diagnostics(detail[-8000:]))
 
         except FileNotFoundError:
             result['error'] = 'yt-dlp not found. Install: pip install yt-dlp'
             logger.error(result['error'])
         except Exception as e:
             result['error'] = f'yt-dlp error: {e}'
-            logger.error(result['error'], exc_info=True)
+            logger.error(redact_diagnostics(result['error']), exc_info=True)
         
         return result
     
@@ -330,7 +360,8 @@ class ProcessManager:
             if extra_args:
                 cmd.extend(extra_args)
             
-            logger.info(f'▶️  gallery-dl başlatılıyor: {url}')
+            from urllib.parse import urlsplit
+            logger.info('▶️ gallery-dl başlatılıyor: host=%s', urlsplit(url).hostname)
             
             # Process çalıştır
             proc = await asyncio.create_subprocess_exec(

@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 import config
 from core.task_manager import TaskManager
+from core.media_snapshot import MediaSnapshots
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ class DownloadRequest(BaseModel):
     """Download başlatma isteği (eklentiden gelir)"""
     user_confirmed: bool = False
     url: str
+    title: Optional[str] = None
     media_type: str  # 'video', 'audio', 'image', 'carousel'
     format_spec: Optional[str] = None  # yt-dlp format (e.g., '22', 'best[ext=mp4]')
     output_dir: Optional[str] = None
@@ -39,6 +41,9 @@ class DownloadRequest(BaseModel):
     max_height: Optional[int] = None
     audio_bitrate: Optional[int] = None
     page_url: Optional[str] = None  # Gerçek sayfa URL'si (YouTube gibi korumalı siteler için)
+    file_name: Optional[str] = None
+    http_connections: int = 4
+    expected_sha256: Optional[str] = None
 
 
 class TaskResponse(BaseModel):
@@ -46,10 +51,20 @@ class TaskResponse(BaseModel):
     id: str
     user_confirmed: bool = False
     url: str
+    title: Optional[str] = None
     media_type: str
+    output_dir: Optional[str] = None
+    format_spec: Optional[str] = None
+    output_format: Optional[str] = None
+    max_height: Optional[int] = None
+    audio_bitrate: Optional[int] = None
+    page_url: Optional[str] = None
+    file_name: Optional[str] = None
+    http_connections: Optional[int] = None
+    queue_position: Optional[int] = None
     status: str
     phase: str
-    progress: float  # 0-100
+    progress: Optional[float] = None  # None = toplam bilinmiyor, yüzde üretme
     bytes_received: Optional[int] = None
     total_bytes: Optional[int] = None
     message: str
@@ -84,6 +99,8 @@ class HealthResponse(BaseModel):
 def create_app(task_manager: TaskManager) -> FastAPI:
     """FastAPI uygulamasını oluştur"""
     
+    media_snapshots = MediaSnapshots()
+
     app = FastAPI(
         title=config.API_TITLE,
         version=config.API_VERSION,
@@ -143,6 +160,19 @@ def create_app(task_manager: TaskManager) -> FastAPI:
     # Task Management Endpoints
     # ========================================================================
     
+    @app.post('/api/media/snapshot')
+    async def save_media_snapshot(snapshot: dict):
+        """Refresh current visible media; never starts a download."""
+        try:
+            return media_snapshots.update(snapshot)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get('/api/media')
+    async def list_detected_media():
+        """Browser metadata; protected by the existing local API token."""
+        return media_snapshots.list_items()
+
     @app.post('/api/task', response_model=TaskResponse)
     async def start_download(req: DownloadRequest, background_tasks: BackgroundTasks):
         """
@@ -170,7 +200,11 @@ def create_app(task_manager: TaskManager) -> FastAPI:
                 raise HTTPException(status_code=409, detail='İndir onayı gerekli')
             if task_manager.updating:
                 raise HTTPException(status_code=409, detail='Güncelleme sürüyor')
-            logger.info(f'📥 Download başlatılıyor: {req.url[:60]}...')
+            if req.media_type not in ('video','audio','image','carousel','file'):
+                raise HTTPException(422, 'Desteklenmeyen indirme türü')
+            from urllib.parse import urlsplit
+            logger.info('📥 Onaylı indirme: %s (%s)',
+                        req.media_type, urlsplit(req.url).hostname)
             
             # Task oluştur (page_url'i iletilir)
             task = await task_manager.create_task(
@@ -182,6 +216,10 @@ def create_app(task_manager: TaskManager) -> FastAPI:
                 output_format=req.output_format,
                 max_height=req.max_height,
                 audio_bitrate=req.audio_bitrate,
+                title=req.title,
+                file_name=req.file_name,
+                http_connections=req.http_connections,
+                expected_sha256=req.expected_sha256,
             )
             
             logger.info(f'✅ Task oluşturuldu: {task.id}')
@@ -189,7 +227,14 @@ def create_app(task_manager: TaskManager) -> FastAPI:
             return TaskResponse(
                 id=task.id,
                 url=task.url,
+                title=task.title,
                 media_type=task.media_type,
+                output_dir=task.output_dir,
+            format_spec=task.format_spec,
+            output_format=task.output_format,
+            max_height=task.max_height,
+            audio_bitrate=task.audio_bitrate,
+            page_url=task.page_url,
                 status=task.status.value,
                 phase=task.phase,
                 progress=task.progress,
@@ -229,7 +274,16 @@ def create_app(task_manager: TaskManager) -> FastAPI:
         return TaskResponse(
             id=task.id,
             url=task.url,
+            title=task.title,
             media_type=task.media_type,
+            output_dir=task.output_dir,
+            format_spec=task.format_spec,
+            output_format=task.output_format,
+            max_height=task.max_height,
+            audio_bitrate=task.audio_bitrate,
+            page_url=task.page_url,
+            file_name=task.file_name,
+            http_connections=task.http_connections,
             status=task.status.value,
             phase=task.phase,
             progress=task.progress,
@@ -253,6 +307,45 @@ def create_app(task_manager: TaskManager) -> FastAPI:
             raise HTTPException(409, 'Devam Et onayı gerekli')
         try:
             return await task_manager.resume_task(task_id)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+
+    @app.get('/api/settings/concurrency')
+    async def get_concurrency():
+        return {'workers':task_manager.workers_count,'min':1,'max':8}
+
+    @app.post('/api/settings/concurrency')
+    async def set_concurrency(req: dict):
+        if req.get('user_confirmed') is not True:
+            raise HTTPException(409,'Eşzamanlı indirme ayarı için kullanıcı onayı gerekli')
+        try:
+            return await task_manager.set_worker_count(req.get('workers'))
+        except ValueError as exc:
+            raise HTTPException(409,str(exc))
+
+    @app.post('/api/task/{task_id}/move')
+    async def move_pending_task(task_id: str, req: dict):
+        if req.get('user_confirmed') is not True:
+            raise HTTPException(409, 'Kuyruk sırası değiştirme onayı gerekli')
+        try:
+            return await task_manager.move_pending_task(task_id, req.get('direction'))
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+
+    @app.post('/api/task/{task_id}/pause')
+    async def pause_task(task_id: str, req: dict):
+        if req.get('user_confirmed') is not True:
+            raise HTTPException(409, 'Duraklatma için kullanıcı onayı gerekli')
+        if not await task_manager.pause_task(task_id):
+            raise HTTPException(409, 'Bu indirme gerçek duraklatmayı desteklemiyor')
+        return {'ok': True, 'task_id': task_id, 'status': 'paused'}
+
+    @app.post('/api/task/{task_id}/retry')
+    async def retry_task(task_id: str, req: dict):
+        if req.get('user_confirmed') is not True:
+            raise HTTPException(409, 'Yeniden indirme için kullanıcı onayı gerekli')
+        try:
+            return await task_manager.retry_task(task_id)
         except ValueError as exc:
             raise HTTPException(409, str(exc))
 
@@ -304,7 +397,17 @@ def create_app(task_manager: TaskManager) -> FastAPI:
             result.append(TaskResponse(
                 id=task_dict['id'],
                 url=task_dict['url'],
+                title=task_dict.get('title'),
                 media_type=task_dict['media_type'],
+                output_dir=task_dict.get('output_dir'),
+                format_spec=task_dict.get('format_spec'),
+                output_format=task_dict.get('output_format'),
+                max_height=task_dict.get('max_height'),
+                audio_bitrate=task_dict.get('audio_bitrate'),
+                page_url=task_dict.get('page_url'),
+                file_name=task_dict.get('file_name'),
+                http_connections=task_dict.get('http_connections'),
+                queue_position=task_dict.get('queue_position'),
                 status=task_dict['status'],
                 phase=task_dict['phase'],
                 progress=task_dict['progress'],

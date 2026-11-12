@@ -17,12 +17,13 @@ import { TabBar } from './components/TabBar';
 import { MediaTab } from './components/MediaTab';
 import { DownloadsTab } from './components/DownloadsTab';
 import { SettingsTab } from './components/SettingsTab';
+import { VideoToolsTab } from './components/VideoToolsTab';
 import { QualityPicker } from './components/QualityPicker';
 import type { MediaItem, DownloadTask, UserSettings } from '../shared/types';
 import { DEFAULT_SETTINGS } from '../shared/types';
 import styles from './styles/App.module.css';
 
-type Tab = 'media' | 'downloads' | 'settings';
+type Tab = 'media' | 'downloads' | 'tools' | 'settings';
 
 export function App(): React.ReactElement {
   const [activeTab, setActiveTab] = useState<Tab>('media');
@@ -159,7 +160,7 @@ export function App(): React.ReactElement {
     setError(null);
   }, []);
 
-  const confirmDownload = async (payload: {outputFormat?:'mp4'|'mkv'|'webm'|'mp3'|'m4a'; maxHeight?:number; audioBitrate?:128|192|256|320;outputDir?:string;original?:boolean;customFilename?:string}) => {
+  const confirmDownload = async (payload: {outputFormat?:'mp4'|'mkv'|'webm'|'mp3'|'m4a'; maxHeight?:number; audioBitrate?:128|192|256|320;outputDir?:string;original?:boolean;customFilename?:string; selectedFormat?:string}) => {
     if (!pickerItem) return;
     const resp = await new Promise<{task?: DownloadTask; error?: string}>(resolve => {
       chrome.runtime.sendMessage({type:'START_DOWNLOAD', payload:{mediaItem:pickerItem,...payload,userConfirmed:true}}, resolve);
@@ -227,6 +228,7 @@ export function App(): React.ReactElement {
         {activeTab === 'downloads' && (
           <DownloadsTab downloads={downloads} history={history} />
         )}
+        {activeTab === 'tools' && <VideoToolsTab tabId={tabId} currentPageUrl={activePage?.url} detectedVideos={mediaItems.filter(item=>item.type==='video')} completedVideos={[...downloads,...history].filter(task=>task.status==='completed' && !!task.motorTaskId)} />}
         {activeTab === 'settings' && (
           <SettingsTab settings={settings} onSave={handleSaveSettings} />
         )}

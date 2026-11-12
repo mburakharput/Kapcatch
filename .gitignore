@@ -1,0 +1,26 @@
+# Local test state and engine token
+.kapcatch-test-data/
+# Python / Qt
+__pycache__/
+*.py[cod]
+.pytest_cache/
+# Local extension dependencies and build outputs
+prism-extension/node_modules/
+prism-extension/dist/
+# Windows packaging outputs
+build-windows/
+release/
+**/build/
+**/dist/
+*.spec.bak
+# IDE
+.vscode/
+.idea/
+
+# PackPilot signing private material: never publish or include in source archives
+release.key
+**/release.key
+*.pfx
+*.p12
+*.private.key
+.signing-secrets/

@@ -1,0 +1,59 @@
+name: Kapcatch 0.4 source checks
+
+on:
+  workflow_dispatch:
+
+jobs:
+  source-checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: prism-extension/package-lock.json
+      - name: Python syntax and offline contracts
+        shell: pwsh
+        run: |
+          python -m py_compile desktop/kapcatch_qt.py prism-engine/api/server.py prism-engine/core/media_snapshot.py prism-engine/core/image_download.py prism-engine/core/media_engine.py native-messaging/native_host.py
+          python -m unittest discover -s tests -p "test_*04_contract.py" -v
+          python -m unittest discover -s tests -p "test_media_snapshot.py" -v
+          python -m unittest discover -s tests -p "test_direct_image_04.py" -v
+          python -m unittest discover -s tests -p "test_native_bridge.py" -v
+      - name: Motor regression tests
+        shell: pwsh
+        run: |
+          choco install ffmpeg -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "FFmpeg installation failed" }
+          $env:PATH = "C:\ProgramData\chocolatey\bin;" + $env:PATH
+          ffmpeg -version
+          if ($LASTEXITCODE -ne 0) { throw "FFmpeg binary was not found" }
+          python -m pip install -r prism-engine/requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw "Engine dependency installation failed" }
+          Push-Location prism-engine
+          try {
+            python -m unittest tests.test_persistence_regression tests.test_ytdlp_command_fix tests.test_consent tests.test_processing tests.test_x_formats -v
+            if ($LASTEXITCODE -ne 0) { throw "Engine regression tests failed" }
+          } finally { Pop-Location }
+      - name: PySide6 offscreen smoke test
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m pip install "PySide6>=6.8,<7"
+          python -m unittest discover -s tests -p "test_desktop_qt_smoke.py" -v
+          python -m unittest discover -s tests -p "test_media_cards_04.py" -v
+      - name: Extension typecheck and unit tests
+        working-directory: prism-extension
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { throw "typecheck failed" }
+          npm test
+          if ($LASTEXITCODE -ne 0) { throw "extension tests failed" }

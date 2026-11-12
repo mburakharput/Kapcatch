@@ -14,6 +14,10 @@ import json
 import os
 import logging
 import uuid
+import re
+import shutil
+import threading
+from urllib.parse import urlsplit, unquote
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -34,6 +38,7 @@ class TaskStatus(str, Enum):
     COMPLETED = 'completed'       # Başarılı
     FAILED = 'failed'             # Hata
     CANCELLED = 'cancelled'       # İptal edildi
+    PAUSED = 'paused'             # Yalnızca HTTP dosya motoru
 
 
 class Task:
@@ -50,6 +55,10 @@ class Task:
         output_format: str = 'mp4',
         max_height: Optional[int] = None,
         audio_bitrate: Optional[int] = None,
+        title: Optional[str] = None,
+        file_name: Optional[str] = None,
+        http_connections: int = 4,
+        expected_sha256: Optional[str] = None,
     ):
         self.id = task_id
         self.url = url
@@ -59,6 +68,10 @@ class Task:
         self.output_format = output_format
         self.max_height = max_height
         self.audio_bitrate = audio_bitrate
+        self.title = title[:240] if isinstance(title, str) else None
+        self.file_name = file_name
+        self.http_connections = http_connections
+        self.expected_sha256 = expected_sha256
         self.speed = None
         self.eta = None
         self.output_dir = output_dir or str(config.DOWNLOAD_DIR)
@@ -71,7 +84,7 @@ class Task:
         self.updated_at = datetime.now()
         
         # Progress
-        self.progress: float = 0.0  # 0-100
+        self.progress: float | None = None if media_type == 'file' else 0.0
         self.bytes_received: int | None = None
         self.total_bytes: int | None = None
         self.phase: str = 'queued'
@@ -92,7 +105,13 @@ class Task:
         return {
             'id': self.id,
             'url': self.url,
+            'title': self.title,
+            'file_name': self.file_name,
+            'http_connections': self.http_connections,
+            'expected_sha256': self.expected_sha256,
             'page_url': self.page_url,
+            'output_dir': self.output_dir,
+            'format_spec': self.format_spec,
             'output_format': self.output_format,
             'max_height': self.max_height,
             'audio_bitrate': self.audio_bitrate,
@@ -118,7 +137,16 @@ class Task:
 class TaskManager:
     """Async görev yönetim sistemi — worker pool pattern"""
     
-    def __init__(self, workers: int = 4):
+    def __init__(self, workers: int | None = None):
+        self.workers_file = config.STATE_DIR / 'worker-preferences.json'
+        if workers is None:
+            try:
+                stored = json.loads(self.workers_file.read_text(encoding='utf-8'))
+                workers = stored.get('workers', 4)
+            except (OSError, ValueError, TypeError, AttributeError):
+                workers = 4
+        if type(workers) is not int or not 1 <= workers <= 8:
+            raise ValueError('Eşzamanlı indirme sayısı 1–8 arasında olmalı')
         self.workers_count = workers
         self.tasks: Dict[str, Task] = {}
         self.queue: asyncio.Queue[Task] = asyncio.Queue()
@@ -127,6 +155,8 @@ class TaskManager:
         self.lock = asyncio.Lock()
         self.worker_tasks: list = []
         self.active_jobs: Dict[str, asyncio.Task] = {}
+        self.cancel_events: Dict[str, threading.Event] = {}
+        self.transfer_done: Dict[str, threading.Event] = {}
         self.state_file = config.CACHE_DIR.parent / "tasks.json"
         
         # MediaEngine
@@ -162,7 +192,7 @@ class TaskManager:
                         timeout=1.0
                     )
                     
-                    if task.status == TaskStatus.CANCELLED:
+                    if task.status != TaskStatus.PENDING:
                         self.queue.task_done()
                         continue
                     job = asyncio.create_task(self._execute_task(task, worker_id))
@@ -188,7 +218,7 @@ class TaskManager:
             logger.debug(f'👷 Worker {worker_id} çıktı')
     
     def _on_progress(self, task: Task, data: dict):
-        if task.status == TaskStatus.CANCELLED:
+        if task.status not in (TaskStatus.DOWNLOADING, TaskStatus.PROCESSING):
             return
         if data.get('phase'):
             task.phase = data['phase']
@@ -196,8 +226,9 @@ class TaskManager:
                 task.status = TaskStatus.PROCESSING
             elif task.phase in ('video','audio','downloading'):
                 task.status = TaskStatus.DOWNLOADING
-        if data.get('progress') is not None:
-            task.progress = max(0, min(99, float(data['progress'])))
+        if 'progress' in data:
+            task.progress = (max(0, min(99, float(data['progress'])))
+                             if data['progress'] is not None else None)
         if 'bytes_received' in data:
             task.bytes_received = data['bytes_received']
             task.total_bytes = data.get('total_bytes')
@@ -224,23 +255,52 @@ class TaskManager:
                 self.tasks[task.id] = task
             
             self._save_tasks()
-            # MediaEngine ile download
-            logger.info(f'📥 {task.id} indiriliyor: {task.url[:50]}...')
+            logger.info('📥 %s indiriliyor (%s)', task.id, urlsplit(task.url).hostname)
+            if task.media_type == 'file':
+                from core.http_download import download_file
+                cancel = threading.Event()
+                self.cancel_events[task.id] = cancel
+                finished = self.transfer_done.setdefault(task.id, threading.Event())
+                finished.clear()
+                loop = asyncio.get_running_loop()
+                name = Path(task.file_name or 'dosya.bin')
+                target = (Path(task.output_dir) /
+                          (name.stem + '-kapcatch-' + task.id[-8:] + name.suffix))
+                def report(data):
+                    if not cancel.is_set():
+                        loop.call_soon_threadsafe(self._on_progress, task, data)
+                def transfer():
+                    try:
+                        return download_file(
+                            task.url, target, user_confirmed=True,
+                            connections=task.http_connections,
+                            expected_sha256=task.expected_sha256, cancel=cancel,
+                            progress=report)
+                    finally:
+                        finished.set()
+                result = await asyncio.to_thread(transfer)
+                result['platform'] = 'http'
+                result['file_count'] = 1
+            else:
+                result = await self.media_engine.download(
+                    url=task.url,
+                    page_url=task.page_url,
+                    media_type=task.media_type,
+                    format_spec=task.format_spec,
+                    output_dir=task.output_dir,
+                    output_format=task.output_format,
+                    max_height=task.max_height,
+                    audio_bitrate=task.audio_bitrate,
+                    progress_callback=lambda data: self._on_progress(task, data),
+                )
             
-            result = await self.media_engine.download(
-                url=task.url,
-                page_url=task.page_url,
-                media_type=task.media_type,
-                format_spec=task.format_spec,
-                output_dir=task.output_dir,
-                output_format=task.output_format,
-                max_height=task.max_height,
-                audio_bitrate=task.audio_bitrate,
-                progress_callback=lambda data: self._on_progress(task, data),
-            )
-            
-            if result['success']:
-                # Başarılı
+            if result['success'] and (
+                task.media_type not in ('file', 'video', 'audio') or
+                (isinstance(result.get('output_file'), str)
+                 and Path(result['output_file']).is_file()
+                 and Path(result['output_file']).stat().st_size > 0)
+            ):
+                # File-based jobs must verify their final output, not just exit code.
                 task.status = TaskStatus.COMPLETED
                 task.output_file = result.get('output_file')
                 task.file_count = result.get('file_count', 0)
@@ -258,15 +318,15 @@ class TaskManager:
             else:
                 # Hata
                 task.status = TaskStatus.FAILED
-                task.error = result.get('error', 'Unknown error')
-                task.progress = 0.0
+                task.error = result.get('error') or 'Çıktı dosyası oluşturulmadı veya doğrulanamadı'
+                task.progress = None
                 task.message = f'Hata: {task.error}'
                 logger.error(f'❌ {task.id} başarısız: {task.error}')
         
         except asyncio.CancelledError:
-            if task.status != TaskStatus.CANCELLED:
+            if task.status not in (TaskStatus.CANCELLED, TaskStatus.PAUSED):
                 task.status = TaskStatus.AWAITING
-                task.message = 'Devam Et onayı bekleniyor'
+                task.message = 'Yeniden denemek için kullanıcı onayı bekleniyor'
             else:
                 task.message = 'İptal edildi'
             logger.info(f'⏸️  {task.id} iptal edildi')
@@ -279,6 +339,7 @@ class TaskManager:
             logger.error(f'❌ {task.id} hatası: {e}', exc_info=True)
         
         finally:
+            self.cancel_events.pop(task.id, None)
             if task.status in (TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED):
                 task.completed_at = datetime.now()
             task.updated_at = datetime.now()
@@ -297,13 +358,28 @@ class TaskManager:
         output_format: str = 'mp4',
         max_height: Optional[int] = None,
         audio_bitrate: Optional[int] = None,
+        title: Optional[str] = None,
+        file_name: Optional[str] = None,
+        http_connections: int = 4,
+        expected_sha256: Optional[str] = None,
     ) -> Task:
         """Yeni görev oluştur ve kuyrukta beklet"""
         if self.updating:
             raise ValueError('Güncelleme sürüyor')
         from folder_policy import validate_folder
         output_dir = validate_folder(output_dir or str(config.DOWNLOAD_DIR))
-        task_id = f'task_{uuid.uuid4().hex[:12]}'
+        if media_type == 'file':
+            from core.http_download import validate_public_url
+            validate_public_url(url)
+            if type(http_connections) is not int or not 1 <= http_connections <= 8:
+                raise ValueError('HTTP bağlantı sayısı 1–8 arasında olmalı')
+            if expected_sha256 is not None and not re.fullmatch('[0-9a-fA-F]{64}', expected_sha256):
+                raise ValueError('SHA-256 değeri geçersiz')
+            file_name = file_name or unquote(urlsplit(url).path.rsplit('/', 1)[-1]) or 'dosya.bin'
+            file_name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', file_name).strip(' .')[:120]
+            if not file_name or file_name.split('.')[0].upper() in ('CON','AUX','NUL','PRN','COM1','LPT1'):
+                file_name = 'Kapcatch-dosya.bin'
+        task_id = f'task_{uuid.uuid4().hex}'
         task = Task(
             task_id=task_id,
             url=url,
@@ -314,6 +390,10 @@ class TaskManager:
             output_format=output_format,
             max_height=max_height,
             audio_bitrate=audio_bitrate,
+            title=title,
+            file_name=file_name,
+            http_connections=http_connections,
+            expected_sha256=expected_sha256,
         )
         
         async with self.lock:
@@ -321,25 +401,92 @@ class TaskManager:
             self._save_tasks()
         
         await self.queue.put(task)
-        logger.info(f'📝 Task created: {task_id} | {media_type} | {url[:40]}...')
-        if page_url:
-            logger.info(f'   Page URL: {page_url[:60]}...')
+        logger.info('📝 Task created: %s | %s | %s',
+                    task_id, media_type, urlsplit(url).hostname)
         
         return task
     
     async def resume_task(self, task_id):
         async with self.lock:
             task = self.tasks.get(task_id)
-            if self.updating or not task or task.status != TaskStatus.AWAITING:
+            if self.updating or not task or task.status not in (TaskStatus.AWAITING, TaskStatus.PAUSED):
                 raise ValueError('Görev devam ettirilemez')
             from folder_policy import validate_folder
             task.output_dir = validate_folder(task.output_dir)
+            if task.media_type == 'file':
+                finished = self.transfer_done.get(task_id)
+                if finished and not finished.is_set():
+                    raise ValueError('Önceki HTTP aktarımı hâlâ kapatılıyor; tekrar deneyin')
             task.status = TaskStatus.PENDING
             task.phase = 'queued'
+            task.message = ('HTTP: doğrulanmış parçalardan devam deneniyor' if task.media_type == 'file'
+                            else 'Yeniden kuyruğa alındı; aynı bayttan devam garantisi yok')
             task.error = None
             self._save_tasks()
             self.queue.put_nowait(task)
         return task.to_dict()
+
+    async def set_worker_count(self, workers: int) -> dict:
+        """Change concurrency only when no pending/active jobs can be interrupted."""
+        if type(workers) is not int or not 1 <= workers <= 8:
+            raise ValueError('Eşzamanlı indirme sayısı 1–8 arasında olmalı')
+        async with self.lock:
+            if any(t.status in (TaskStatus.PENDING,TaskStatus.DOWNLOADING,
+                                TaskStatus.PROCESSING)
+                   for t in self.tasks.values()):
+                raise ValueError('Aktif veya bekleyen indirmeler bitmeden bağlantı sayısı değiştirilemez')
+            existing = len(self.worker_tasks)
+            stopped = []
+            if self.running and workers < existing:
+                stopped = self.worker_tasks[workers:]
+                self.worker_tasks = self.worker_tasks[:workers]
+                for task in stopped:
+                    task.cancel()
+            elif self.running and workers > existing:
+                for index in range(existing,workers):
+                    self.worker_tasks.append(asyncio.create_task(self._worker(index)))
+            self.workers_count = workers
+            self.workers_file.parent.mkdir(parents=True,exist_ok=True)
+            temp = self.workers_file.with_suffix('.tmp')
+            try:
+                with temp.open('w',encoding='utf-8') as stream:
+                    json.dump({'workers':workers},stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temp,self.workers_file)
+            finally:
+                temp.unlink(missing_ok=True)
+        if stopped:
+            await asyncio.gather(*stopped,return_exceptions=True)
+        return {'workers':self.workers_count}
+
+    async def move_pending_task(self, task_id: str, direction: str) -> dict:
+        """Reorder only queued jobs; never interrupt an active transfer.
+
+        asyncio.Queue's internal deque is changed exclusively on the event
+        loop and while holding the task lock. No download is started here.
+        """
+        if direction not in ('up', 'down', 'first'):
+            raise ValueError('Kuyruk yönü geçersiz')
+        async with self.lock:
+            task = self.tasks.get(task_id)
+            if not task or task.status != TaskStatus.PENDING:
+                raise ValueError('Yalnızca bekleyen indirmelerin sırası değiştirilebilir')
+            queued = self.queue._queue
+            positions = list(queued)
+            try:
+                index = positions.index(task)
+            except ValueError as exc:
+                raise ValueError('Görev işlemciye geçti; sırası değiştirilemez') from exc
+            wanted = (max(0,index-1) if direction == 'up'
+                      else min(len(positions)-1,index+1) if direction == 'down'
+                      else 0)
+            positions.insert(wanted,positions.pop(index))
+            queued.clear()
+            queued.extend(positions)
+            task.message = f'Kuyruktaki sıra: {wanted+1}'
+            self._save_tasks()
+            return {'id':task_id,'queue_position':wanted+1,'status':task.status.value}
 
     def get_task(self, task_id: str) -> Optional[Task]:
         """Task durumunu al"""
@@ -349,7 +496,7 @@ class TaskManager:
         """Pending jobs are skipped; running subprocess jobs are cancelled."""
         async with self.lock:
             task = self.tasks.get(task_id)
-            if not task or task.status not in (TaskStatus.AWAITING, TaskStatus.PENDING, TaskStatus.DOWNLOADING, TaskStatus.PROCESSING):
+            if not task or task.status not in (TaskStatus.AWAITING, TaskStatus.PAUSED, TaskStatus.PENDING, TaskStatus.DOWNLOADING, TaskStatus.PROCESSING):
                 return False
             task.status = TaskStatus.CANCELLED
             task.message = 'İptal edildi'
@@ -357,11 +504,59 @@ class TaskManager:
             task.updated_at = datetime.now()
             self._save_tasks()
             job = self.active_jobs.get(task_id)
+            event = self.cancel_events.get(task_id)
+            if event:
+                event.set()
             if job:
                 job.cancel()
         if job:
             await asyncio.gather(job, return_exceptions=True)
+        finished = self.transfer_done.get(task_id)
+        if finished and not await asyncio.to_thread(finished.wait, 25):
+            logger.warning('HTTP transfer thread still stopping: %s', task_id)
         return True
+
+    async def pause_task(self, task_id: str) -> bool:
+        """Pause only HTTP transfers with a checked cancellation token."""
+        async with self.lock:
+            task = self.tasks.get(task_id)
+            if not task or task.media_type != 'file' or task.status not in (
+                TaskStatus.DOWNLOADING, TaskStatus.PENDING
+            ):
+                return False
+            task.status = TaskStatus.PAUSED
+            task.message = 'Duraklatıldı; doğrulanmış HTTP parçaları korunuyor'
+            task.phase = 'paused'
+            event = self.cancel_events.get(task_id)
+            if event:
+                event.set()
+            job = self.active_jobs.get(task_id)
+            self._save_tasks()
+            if job:
+                job.cancel()
+        if job:
+            await asyncio.gather(job, return_exceptions=True)
+        finished = self.transfer_done.get(task_id)
+        if finished and not await asyncio.to_thread(finished.wait, 25):
+            logger.warning('Paused HTTP transfer thread still stopping: %s', task_id)
+        return True
+
+    async def retry_task(self, task_id: str) -> dict:
+        """Explicit retry creates a NEW task; original history remains."""
+        old = self.get_task(task_id)
+        if not old or old.status not in (
+            TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.COMPLETED
+        ):
+            raise ValueError('Yalnızca tamamlanmış veya başarısız görev yeniden denenebilir')
+        new = await self.create_task(
+            url=old.url, media_type=old.media_type, format_spec=old.format_spec,
+            output_dir=old.output_dir, page_url=old.page_url,
+            output_format=old.output_format, max_height=old.max_height,
+            audio_bitrate=old.audio_bitrate, title=old.title,
+            file_name=old.file_name, http_connections=old.http_connections,
+            expected_sha256=old.expected_sha256,
+        )
+        return new.to_dict()
 
     def _save_tasks(self):
         """Atomic local snapshot; token/credentials are never stored."""
@@ -372,58 +567,102 @@ class TaskManager:
             json.dump(payload, file, ensure_ascii=False)
             file.flush()
             os.fsync(file.fileno())
+        if self.state_file.exists():
+            backup = self.state_file.with_suffix('.json.bak')
+            try:
+                shutil.copy2(self.state_file, backup)
+            except OSError:
+                logger.warning('Task snapshot backup could not be written')
         os.replace(tmp, self.state_file)
 
     def _restore_tasks(self):
-        if not self.state_file.exists():
+        backup = self.state_file.with_suffix('.json.bak')
+        if not self.state_file.exists() and not backup.exists():
             return
         try:
-            entries = json.loads(self.state_file.read_text(encoding='utf-8'))
-            if not isinstance(entries, list):
-                raise ValueError('Invalid task snapshot')
-            for item in entries:
-                if not isinstance(item, dict) or not str(item.get('id', '')).startswith('task_'):
+            entries = None
+            from_backup = False
+            for location in (self.state_file, backup):
+                try:
+                    loaded = json.loads(location.read_text(encoding='utf-8'))
+                    if isinstance(loaded, list):
+                        entries = loaded
+                        from_backup = location == backup
+                        break
+                except (OSError, ValueError, TypeError):
                     continue
-                task = Task(item['id'], item['url'], item['media_type'],
-                            item.get('format_spec'), item.get('output_dir'), item.get('page_url'),
-                            item.get('output_format','mp4'), item.get('max_height'), item.get('audio_bitrate'))
-                old_status = item.get('status', 'pending')
-                task.status = TaskStatus(old_status)
-                task.progress = item.get('progress', 0)
-                task.bytes_received = item.get('bytes_received')
-                task.total_bytes = item.get('total_bytes')
-                task.phase = item.get('phase', 'queued')
-                task.message = item.get('message', '')
-                task.output_file = item.get('output_file')
-                task.file_count = item.get('file_count', 0)
-                task.platform = item.get('platform')
-                task.error = item.get('error')
-                task.speed = item.get('speed')
-                task.eta = item.get('eta')
-                for field in ('created_at', 'started_at', 'completed_at'):
-                    val = item.get(field)
-                    if val:
-                        setattr(task, field, datetime.fromisoformat(val))
-                if task.status in (TaskStatus.PENDING, TaskStatus.DOWNLOADING, TaskStatus.PROCESSING):
-                    task.status = TaskStatus.AWAITING
-                    task.phase = 'awaiting_confirmation'
-                    task.message = 'Devam Et onayı bekleniyor'
-                    task.speed = task.eta = None
-                self.tasks[task.id] = task
+            if entries is None:
+                raise ValueError('Both task snapshots are unavailable or corrupt')
+            if from_backup:
+                logger.warning('Primary task history corrupted; restored last durable backup')
+                self.state_file.unlink(missing_ok=True)
+            for index, item in enumerate(entries):
+                # A single damaged task must not hide all remaining history.
+                try:
+                    if not isinstance(item, dict):
+                        continue
+                    task_id = item.get('id')
+                    if (not isinstance(task_id, str)
+                            or not re.fullmatch(r'task_[A-Za-z0-9_-]{1,123}', task_id)
+                            or not isinstance(item.get('url'), str)
+                            or not isinstance(item.get('media_type'), str)):
+                        continue
+                    task = Task(task_id, item['url'], item['media_type'],
+                                item.get('format_spec'), item.get('output_dir'),
+                                item.get('page_url'), item.get('output_format','mp4'),
+                                item.get('max_height'), item.get('audio_bitrate'),
+                                item.get('title'), item.get('file_name'),
+                                item.get('http_connections', 4), item.get('expected_sha256'))
+                    task.status = TaskStatus(item.get('status', 'pending'))
+                    task.progress = item.get('progress')
+                    task.bytes_received = item.get('bytes_received')
+                    task.total_bytes = item.get('total_bytes')
+                    task.phase = item.get('phase', 'queued')
+                    task.message = item.get('message', '')
+                    task.output_file = item.get('output_file')
+                    task.file_count = item.get('file_count', 0)
+                    task.platform = item.get('platform')
+                    task.error = item.get('error')
+                    task.speed = item.get('speed')
+                    task.eta = item.get('eta')
+                    for field in ('created_at', 'started_at', 'completed_at'):
+                        val = item.get(field)
+                        if val:
+                            setattr(task, field, datetime.fromisoformat(val))
+                    if task.status in (TaskStatus.PENDING, TaskStatus.DOWNLOADING,
+                                       TaskStatus.PROCESSING):
+                        task.status = TaskStatus.AWAITING
+                        task.phase = 'awaiting_confirmation'
+                        task.progress = None
+                        task.message = ('Kurtarıldı; HTTP parçaları kullanıcı onayıyla doğrulanacak'
+                                        if task.media_type == 'file'
+                                        else 'Yeniden başlatmak için kullanıcı onayı bekleniyor')
+                        task.speed = task.eta = None
+                    self.tasks[task.id] = task
+                except (ValueError, TypeError, KeyError, OverflowError) as exc:
+                    logger.warning('Skipping invalid task history record %s: %s',
+                                   index, type(exc).__name__)
             self._save_tasks()
             logger.info('Recovered %s tasks', len(self.tasks))
         except (ValueError, KeyError, TypeError, OSError) as exc:
             logger.error('Task snapshot could not be restored: %s', exc)
 
     async def list_tasks(self, status: Optional[str] = None) -> list:
-        """Task listesi (opsiyonel status filtresi)"""
+        """Expose genuine pending queue order without inventing progress."""
         async with self.lock:
-            if status:
-                return [
-                    t.to_dict() for t in self.tasks.values()
-                    if t.status.value == status
-                ]
-            return [t.to_dict() for t in self.tasks.values()]
+            pending = [task for task in self.queue._queue
+                       if task.status == TaskStatus.PENDING]
+            positions = {task.id: index+1 for index, task in enumerate(pending)}
+            tasks = [t for t in self.tasks.values()
+                     if not status or t.status.value == status]
+            tasks.sort(key=lambda t: (0, positions[t.id]) if t.id in positions
+                       else (1, t.created_at.timestamp()))
+            result = []
+            for task in tasks:
+                entry = task.to_dict()
+                entry['queue_position'] = positions.get(task.id)
+                result.append(entry)
+            return result
     
     async def cleanup_old_tasks(self, max_age_hours: int = 24):
         """Eski taskları temizle"""
@@ -447,6 +686,8 @@ class TaskManager:
         logger.info('🛑 TaskManager kapatılıyor...')
         self.running = False
         self._save_tasks()
+        for event in self.cancel_events.values():
+            event.set()
         
         # Worker tasks'ları cancel et
         for task in self.worker_tasks:

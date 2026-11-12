@@ -4,11 +4,13 @@
  */
 
 import { viewportMedia } from './viewportMedia';
+import {applyVideoControl,tickVideoLoop,resetVideoControls} from './videoControls';
+import type {VideoControlCommand} from './videoControls';
 import { pageVideo } from './connectors/pageVideo';
 import { DomDetector } from './detectors/domDetector';
 import { NetworkObserver } from './detectors/networkObserver';
 import { ConnectorRegistry } from './connectors/registry';
-import type { MediaItem, Message, ScanPagePayload } from '../shared/types';
+import type { MediaItem, Message } from '../shared/types';
 import { presentMedia } from '../shared/mediaPresentation';
 import { isSameMedia } from '../shared/utils';
 
@@ -19,6 +21,7 @@ let pendingScan=false;
 let scanTimer: ReturnType<typeof setTimeout> | undefined;
 const mediaPorts=new Set<chrome.runtime.Port>();
 let lastSnapshot='';
+let lastPublishedAt=0;
 
 function scheduleScan() {
   if(scanTimer)return;
@@ -30,8 +33,22 @@ function publishMedia() {
   const signature=JSON.stringify({
     ...snapshot,items:snapshot.items.map(({detectedAt,...item})=>item),
   });
-  if(signature===lastSnapshot)return;
+  // Refresh unchanged pages periodically so the desktop list does not expire.
+  if(signature===lastSnapshot && Date.now()-lastPublishedAt<45000)return;
   lastSnapshot=signature;
+  lastPublishedAt=Date.now();
+  // Publish passive page metadata even if popup is closed. Do not download.
+  void chrome.runtime.sendMessage({type:'PAGE_MEDIA_FOUND',payload:{
+    pageUrl:snapshot.pageUrl,pageTitle:snapshot.pageTitle,
+    items:snapshot.items.slice(0,80).map(item=>({
+      id:String(item.id).slice(0,240), type:item.type,
+      url:String(item.url).slice(0,2048), pageUrl:String(item.pageUrl).slice(0,2048),
+      label:String(item.label || '').slice(0,240),
+      filename:String(item.filename || '').slice(0,240),
+      thumbnailUrl: String(item.thumbnailUrl || '').slice(0,2048),
+      downloadable:item.downloadable,
+    })),
+  }}).catch(()=>{ /* Browser background may be restarting. */ });
   for(const port of mediaPorts) {
     try {port.postMessage(snapshot);}
     catch {mediaPorts.delete(port);}
@@ -113,7 +130,11 @@ networkObserver.start();
 
 // Background'dan gelen mesajları dinle
 chrome.runtime.onMessage.addListener(
-  (message: Message<ScanPagePayload>, _sender, sendResponse) => {
+  (message: Message, _sender, sendResponse) => {
+    if (message.type === 'VIDEO_CONTROL') {
+      sendResponse(applyVideoControl(message.payload as VideoControlCommand));
+      return false;
+    }
     if (message.type === 'SCAN_PAGE') {
       scanPage().then((items) => {
         sendResponse({ items });
@@ -143,3 +164,10 @@ mutationObserver.observe(document.body, {
   attributeFilter: ['src', 'data-src', 'srcset', 'href', 'poster', 'title'],
   characterData: true,
 });
+
+// Keep an open but idle tab visible in the desktop media list.
+setInterval(scheduleScan, 45000);
+
+// Isolated passive loop: only an explicitly configured A–B range is altered.
+setInterval(tickVideoLoop, 120);
+window.addEventListener('pagehide', resetVideoControls);

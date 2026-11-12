@@ -26,7 +26,18 @@ import type {
 const storage = new StorageService();
 const downloadManager = new DownloadManager(storage);
 let previewTimer: ReturnType<typeof setInterval> | undefined;
+function sameOrigin(a: string, b: string): boolean {
+  try {
+    const first = new URL(a);
+    const second = new URL(b);
+    return first.protocol === 'https:' && first.origin === second.origin;
+  } catch {
+    return false;
+  }
+}
+
 let previewUpdating=false;
+const snapshotTimes = new Map<number, number>();
 
 async function updateToolbar(reconcile=false) {
   if (previewUpdating) return;
@@ -102,10 +113,69 @@ async function handleMessage(
     // Only our extension pages may perform privileged actions.
     const ui = sender.id === chrome.runtime.id && !sender.tab &&
       !!sender.url?.startsWith(chrome.runtime.getURL(''));
-    if (!ui && message.type !== 'SCAN_PAGE') throw new Error('Yetkisiz istek');
+    const passiveSnapshot = message.type === 'PAGE_MEDIA_FOUND'
+      && sender.id === chrome.runtime.id && !!sender.tab?.id && !!sender.tab.url;
+    if (!ui && message.type !== 'SCAN_PAGE' && !passiveSnapshot)
+      throw new Error('Yetkisiz istek');
     console.log(`[SW] Message: ${message.type}`);
 
     switch (message.type) {
+      case 'PAGE_MEDIA_FOUND': {
+        if (!passiveSnapshot || !sender.tab?.id || !sender.tab.url)
+          throw new Error('Yalnızca sayfa algılayıcısı medya bildirebilir');
+        const snapshot = message.payload as {pageUrl?:string;pageTitle?:string;items?:unknown[]};
+        if (!snapshot || !Array.isArray(snapshot.items) || snapshot.items.length > 80
+            || typeof snapshot.pageUrl !== 'string'
+            || !sameOrigin(snapshot.pageUrl, sender.tab.url))
+          throw new Error('Geçersiz sayfa medya paketi');
+        const now = Date.now();
+        if (now - (snapshotTimes.get(sender.tab.id) || 0) >= 1800) {
+          snapshotTimes.set(sender.tab.id, now);
+          try {
+            await nativeMessenger.publishMedia({
+              pageUrl:snapshot.pageUrl,
+              pageTitle:String(snapshot.pageTitle || '').slice(0,240),
+              items:snapshot.items,
+            });
+          } catch { /* No motor? Keep the extension usable offline. */ }
+        }
+        sendResponse({ok:true});
+        break;
+      }
+
+      case 'VIDEO_CONTROL': {
+        const tabId = (message.payload as {tabId?:number})?.tabId;
+        if (!tabId || !Number.isInteger(tabId))
+          throw new Error('Aktif sekme bulunamadı');
+        const tab = await chrome.tabs.get(tabId);
+        if (!tab.active || !tab.url || !/^https?:\/\//i.test(tab.url))
+          throw new Error('Yalnızca açık ve etkin web sekmesindeki video yönetilebilir');
+        const command = (message.payload as {command?:unknown}).command;
+        sendResponse(await chrome.tabs.sendMessage(tabId,{type:'VIDEO_CONTROL',payload:command}));
+        break;
+      }
+      case 'VIDEO_TOOL': {
+        const p = message.payload as {operation?:'gif'|'clip'|'frame';start?:number;
+          end?:number;fps?:number;width?:number;taskId?:string;
+          sourceMode?:'social'|'local';pageUrl?:string;tabId?:number;
+          userConfirmed?:boolean};
+        if (!p || p.userConfirmed !== true)
+          throw new Error('Video düzenleme için kullanıcı onayı gerekli');
+        if (p.sourceMode === 'social') {
+          if (!p.tabId || !Number.isInteger(p.tabId))
+            throw new Error('Aktif video sekmesi bulunamadı');
+          const active = await chrome.tabs.get(p.tabId);
+          if (!active.active || !active.url || !p.pageUrl ||
+              !sameOrigin(p.pageUrl, active.url))
+            throw new Error('Video kaynağı etkin tarayıcı sekmesiyle eşleşmiyor');
+          if (p.taskId) throw new Error('Sosyal medya ve kayıtlı indirme birlikte seçilemez');
+        }
+        sendResponse({result:await nativeMessenger.videoTool(
+          p.operation as 'gif'|'clip'|'frame', Number(p.start), Number(p.end),
+          Number(p.fps), Number(p.width), p.taskId,p.sourceMode,p.pageUrl)});
+        break;
+      }
+
       case 'SCAN_PAGE': {
         const tabId = (message.payload as ScanPagePayload)?.tabId ?? sender.tab?.id;
         if (!tabId) {

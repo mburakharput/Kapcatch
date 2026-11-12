@@ -3,7 +3,7 @@ import type { ManifestV3Export } from '@crxjs/vite-plugin';
 const manifest: ManifestV3Export = {
   manifest_version: 3,
   name: 'Kapcatch',
-  version: '0.3.0',
+  version: '0.4.0',
   description: 'Ziyaret ettiğiniz sayfalardaki video, ses ve görselleri algılar ve indirmenizi sağlar.',
 
   icons: {

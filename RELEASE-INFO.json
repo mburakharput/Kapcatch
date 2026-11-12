@@ -1,32 +1,84 @@
 {
   "product": "Kapcatch",
-  "version": "0.3.0",
-  "date": "2026-11-07",
+  "version": "0.4.0-rc1",
+  "date": "2026-11-13",
+  "status": "0.4.0-rc1-stability-fixes-pending-windows-acceptance",
   "platform": "Windows x64",
   "components": {
-    "desktop": "0.3.0",
-    "extension": "0.3.0",
-    "engine": "0.3.0",
-    "nativeHost": "0.3.0",
-    "nativeProtocol": 4
-  },
-  "tools": {
-    "yt-dlp": "2026.10.26",
-    "gallery-dl": "1.32.19",
-    "curl-cffi": "0.17.0"
+    "desktop": "0.4.0",
+    "extension": "0.4.0",
+    "engine": "0.4.0",
+    "nativeHost": "0.4.0",
+    "nativeProtocol": 7,
+    "ytDlpSidecar": "verified-update-with-bundled-fallback"
   },
   "installer": {
-    "filename": "Kapcatch-Setup-0.3.0.exe",
-    "sha256": "c4f2d76efca525c2d50f094f8e2532e49eb34a25c6d6e3468bdadc920fd8607b",
-    "bytes": 247062708
+    "expectedFilename": "Kapcatch-Setup-0.4.0-RC1.exe",
+    "built": false,
+    "sha256": null,
+    "bytes": null
   },
   "checks": {
-    "extensionTests": 84,
-    "nativeAndStaticTests": 15,
-    "nativeSubtests": 5,
-    "engineFocusedTests": 6,
-    "packagedUnicodeFile": "passed",
-    "desktopPages": "passed",
-    "liveEdgeAcceptance": "not run"
+    "sourceCi": "pending-rerun-after-PackPilot-Ed25519-migration",
+    "browserLiveAcceptance": "not-run",
+    "installerWindowsAcceptance": "not-run",
+    "latestSourceRegression": "not-executed-after-PackPilot-changes",
+    "repositoryStructuralChecks": "22 of 22 passed",
+    "githubActions": "disabled-by-request",
+    "windowsSourceSmoke": "pending-after-PackPilot-changes",
+    "videoToolsStructuralChecks": "20 passed",
+    "videoToolsFfmpegCommands": "three formats verified on synthetic sample",
+    "videoToolsWindowsAcceptance": "not-run",
+    "extensionLiveAcceptance": "not-run",
+    "protocolContract": "canonical-v7-source-checked-windows-pending",
+    "stabilityFixes": "startup-worker-order;isolated-installer-health;sha256-resume;symlink-guard;queue-order;worker-settings",
+    "signedUpdater": {
+      "startupCheck": true,
+      "githubStableRelease": true,
+      "sha256": true,
+      "ed25519PinnedPublicKey": true,
+      "userConfirmedInstall": true,
+      "realPublicKeyConfigured": false,
+      "liveWindowsAcceptance": "not-run"
+    },
+    "packPilotEd25519": {
+      "sourceReady": true,
+      "manifestContract": "Kapcatch-manifest.json and .sig hex",
+      "configuredPublicKey": false,
+      "realSignatureLiveTest": "not-run",
+      "githubRelease": "not-published"
+    }
+  },
+  "constraints": [
+    "Only user-confirmed downloads",
+    "No browser policy bypass",
+    "Protected/local media snapshot API",
+    "Do not publish release before Windows acceptance",
+    "No silent installer download or execution",
+    "Code-signing private key must never be committed to GitHub",
+    "PackPilot Ed25519 signing private key remains exclusively outside the repository",
+    "Do not publish any binary with empty signing_public_key"
+  ],
+  "testCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\installer\\test-windows.ps1",
+  "features": {
+    "videoTools": {
+      "playback": "speed-volume-mute-ab-loop",
+      "frame": "tab-screenshot-and-ffmpeg-local-extract",
+      "gif": "ffmpeg-local-completed-or-supported-social-excerpt-pending-live-acceptance",
+      "clip": "ffmpeg-local-completed-or-supported-social-excerpt-pending-live-acceptance",
+      "nativeProtocol": 7,
+      "userConfirmed": true
+    },
+    "httpFileDownload": {
+      "rangeConnections": "1-8",
+      "resume": "validated-segment-hashes",
+      "completion": "verified-length-and-optional-sha256",
+      "userConfirmed": true
+    },
+    "queue": {
+      "pendingReorder": true,
+      "concurrentWorkers": "1-8-saved",
+      "unconfirmedRestart": "blocked"
+    }
   }
 }
