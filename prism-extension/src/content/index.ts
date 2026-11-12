@@ -4,6 +4,8 @@
  */
 
 import { viewportMedia } from './viewportMedia';
+import {applyVideoControl,tickVideoLoop,resetVideoControls} from './videoControls';
+import type {VideoControlCommand} from './videoControls';
 import { pageVideo } from './connectors/pageVideo';
 import { DomDetector } from './detectors/domDetector';
 import { NetworkObserver } from './detectors/networkObserver';
@@ -129,6 +131,10 @@ networkObserver.start();
 // Background'dan gelen mesajları dinle
 chrome.runtime.onMessage.addListener(
   (message: Message<ScanPagePayload>, _sender, sendResponse) => {
+    if (message.type === 'VIDEO_CONTROL') {
+      sendResponse(applyVideoControl(message.payload as VideoControlCommand));
+      return false;
+    }
     if (message.type === 'SCAN_PAGE') {
       scanPage().then((items) => {
         sendResponse({ items });
@@ -161,3 +167,7 @@ mutationObserver.observe(document.body, {
 
 // Keep an open but idle tab visible in the desktop media list.
 setInterval(scheduleScan, 45000);
+
+// Isolated passive loop: only an explicitly configured A–B range is altered.
+setInterval(tickVideoLoop, 120);
+window.addEventListener('pagehide', resetVideoControls);
