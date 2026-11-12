@@ -66,6 +66,9 @@ class InstallerPipelineContract(unittest.TestCase):
         self.assertNotIn('verify_publisher_signature(path)',desktop)
         self.assertIn('QTimer.singleShot(10000, self.check_release)',desktop)
         self.assertEqual(build.count('function Sign-KapcatchPayload'),1)
+        self.assertEqual(build.count('$manifestFiles ='),1)
+        self.assertEqual(build.count('$releasePath='),1)
+        self.assertEqual(build.count('python -m PyInstaller'),3)
 
     def test_build_outputs_are_local_and_not_published(self):
         build=read('installer/build-windows.ps1')
