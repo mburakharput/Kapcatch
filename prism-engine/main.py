@@ -82,10 +82,9 @@ def main():
     # Config
     if args.download_dir:
         config.DOWNLOAD_DIR = Path(args.download_dir)
-    config.CONCURRENT_WORKERS = task_manager.workers_count
-
-    # Task manager
+    # Task manager must exist before its effective worker count is read.
     task_manager = TaskManager(workers=args.workers)
+    config.CONCURRENT_WORKERS = task_manager.workers_count
 
     # FastAPI app
     app = create_app(task_manager)
