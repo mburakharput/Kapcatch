@@ -88,7 +88,9 @@ def safe_release_url(url: str) -> bool:
 
 
 def official_asset_url(url: str, channel: dict, tag: str, name: str) -> bool:
-    if not safe_release_url(url):
+    if (not safe_release_url(url) or not isinstance(tag, str) or
+            not isinstance(name, str) or not isinstance(channel, dict) or
+            not isinstance(channel.get("repository"), str)):
         return False
     parts = urlsplit(url)
     expected = f"/{channel['repository']}/releases/download/{quote(tag, safe='')}/{quote(name, safe='')}"
@@ -154,7 +156,10 @@ def _json_get_releases(channel: dict) -> list[dict]:
 
 
 def _asset(release: dict, name: str, channel: dict, tag: str) -> dict:
-    matches = [asset for asset in release.get("assets", [])
+    assets = release.get("assets")
+    if not isinstance(assets, list):
+        raise UpdateError("GitHub yayın dosyaları listesi geçersiz")
+    matches = [asset for asset in assets
                if isinstance(asset, dict) and asset.get("name") == name]
     if len(matches) != 1:
         raise UpdateError(f"PackPilot yayın dosyası eksik veya yinelenmiş: {name}")
