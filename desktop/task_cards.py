@@ -17,6 +17,7 @@ def task_display(task: dict) -> dict:
         "completed": "Tamamlandı",
         "failed": "Başarısız",
         "cancelled": "İptal edildi",
+        "paused": "Duraklatıldı",
     }
     address = str(task.get("url") or "")
     try:
@@ -25,7 +26,7 @@ def task_display(task: dict) -> dict:
         path_name = source.path.rstrip("/").rsplit("/", 1)[-1]
     except ValueError:
         hostname, path_name = "", ""
-    display_name = str(task.get("title") or "").strip()
+    display_name = str(task.get("title") or task.get("file_name") or "").strip()
     if not display_name:
         display_name = (path_name or hostname or "Medya")[:96]
     received = task.get("bytes_received")
@@ -38,7 +39,8 @@ def task_display(task: dict) -> dict:
     speed = str(task.get("speed") or "")
     eta = str(task.get("eta") or "")
     progress = task.get("progress")
-    if not isinstance(progress, (int, float)) or isinstance(progress, bool):
+    known = isinstance(progress, (int, float)) and not isinstance(progress, bool)
+    if not known:
         progress = 0
     progress = max(0, min(100, int(progress)))
     return {
@@ -46,6 +48,7 @@ def task_display(task: dict) -> dict:
         "status": titles.get(state, state[:60]),
         "detail": "  ·  ".join(v for v in (hostname, metric, speed, eta) if v),
         "percent": progress,
+        "percent_known": known,
     }
 
 
@@ -64,7 +67,7 @@ class TaskCard(QWidget):
         title.setObjectName("taskTitle")
         title.setTextFormat(Qt.TextFormat.PlainText)
         row.addWidget(title, 1)
-        state = QLabel(info["status"] + (f"  ·  {info['percent']}%" if show_progress else ""))
+        state = QLabel(info["status"] + (f"  ·  {info['percent']}%" if show_progress and info["percent_known"] else ""))
         state.setObjectName("taskState")
         row.addWidget(state)
         layout.addLayout(row)
@@ -74,7 +77,8 @@ class TaskCard(QWidget):
         layout.addWidget(detail)
         if show_progress:
             bar = QProgressBar()
-            bar.setRange(0, 100)
+            bar.setRange(0, 100 if info["percent_known"] else 0)
             bar.setTextVisible(False)
-            bar.setValue(info["percent"])
+            if info["percent_known"]:
+                bar.setValue(info["percent"])
             layout.addWidget(bar)
