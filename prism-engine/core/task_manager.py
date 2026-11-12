@@ -417,6 +417,34 @@ class TaskManager:
             self.queue.put_nowait(task)
         return task.to_dict()
 
+    async def move_pending_task(self, task_id: str, direction: str) -> dict:
+        """Reorder only queued jobs; never interrupt an active transfer.
+
+        asyncio.Queue's internal deque is changed exclusively on the event
+        loop and while holding the task lock. No download is started here.
+        """
+        if direction not in ('up', 'down', 'first'):
+            raise ValueError('Kuyruk yönü geçersiz')
+        async with self.lock:
+            task = self.tasks.get(task_id)
+            if not task or task.status != TaskStatus.PENDING:
+                raise ValueError('Yalnızca bekleyen indirmelerin sırası değiştirilebilir')
+            queued = self.queue._queue
+            positions = list(queued)
+            try:
+                index = positions.index(task)
+            except ValueError as exc:
+                raise ValueError('Görev işlemciye geçti; sırası değiştirilemez') from exc
+            wanted = (max(0,index-1) if direction == 'up'
+                      else min(len(positions)-1,index+1) if direction == 'down'
+                      else 0)
+            positions.insert(wanted,positions.pop(index))
+            queued.clear()
+            queued.extend(positions)
+            task.message = f'Kuyruktaki sıra: {wanted+1}'
+            self._save_tasks()
+            return {'id':task_id,'queue_position':wanted+1,'status':task.status.value}
+
     def get_task(self, task_id: str) -> Optional[Task]:
         """Task durumunu al"""
         return self.tasks.get(task_id)
