@@ -45,7 +45,7 @@ class NativeHostTests(unittest.TestCase):
             request.assert_called_once_with("POST", "/api/media/snapshot", snapshot)
         info = native_host.dispatch({"type": "bridge_info"})
         self.assertTrue(info["supports_media_snapshots"])
-        self.assertEqual(info["bridge_protocol_version"], 6)
+        self.assertEqual(info["bridge_protocol_version"], 7)
 
     def test_video_tool_never_runs_without_confirmation(self):
         from unittest.mock import patch
@@ -74,6 +74,14 @@ class NativeHostTests(unittest.TestCase):
                   "operation":"gif","userConfirmed":True,"start":0,"end":2,
                   "fps":12,"width":480})
             request.assert_not_called()
+
+    def test_social_source_rejects_missing_confirmation_before_os_access(self):
+        with patch("social_video_tools.process_social_video") as editor:
+            with self.assertRaisesRegex(ValueError, "onayı"):
+                native_host.dispatch({"type":"video_tool", "sourceMode":"social",
+                    "pageUrl":"https://youtube.com/watch?v=test",
+                    "operation":"gif", "start":0, "end":3, "fps":12, "width":480})
+            editor.assert_not_called()
 
     def test_dispatch_rejects_unknown(self):
         with self.assertRaises(ValueError):
