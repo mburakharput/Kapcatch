@@ -40,6 +40,23 @@ class InstallerPipelineContract(unittest.TestCase):
         self.assertIn('Move-Item',script)
         self.assertNotIn('Remove-Item -LiteralPath $HOME',script)
 
+    def test_future_release_signer_and_version_are_embedded(self):
+        build=read('installer/build-windows.ps1')
+        setup=read('installer/Kapcatch-Windows.iss')
+        verify=read('installer/verify-installed.ps1')
+        desktop=read('desktop/kapcatch_qt.py')
+        self.assertIn('SignReleaseThumbprint',build)
+        self.assertIn('Sign-KapcatchPayload',build)
+        self.assertIn('trusted-update-signers.json',build)
+        self.assertIn('app-version.json',build)
+        self.assertIn('releaseVersion',build)
+        self.assertIn('KAPCATCH_SETUP_BASENAME',setup)
+        self.assertIn('ExpectedVersion',setup)
+        self.assertIn('ExpectedVersion',verify)
+        self.assertIn('verify_publisher_signature(path)',desktop)
+        self.assertIn('QTimer.singleShot(10000, self.check_release)',desktop)
+        self.assertEqual(build.count('function Sign-KapcatchPayload'),1)
+
     def test_build_outputs_are_local_and_not_published(self):
         build=read('installer/build-windows.ps1')
         self.assertIn('git',build.lower())
