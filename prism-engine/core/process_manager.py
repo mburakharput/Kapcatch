@@ -10,6 +10,7 @@ ProcessManager — Alt process yönetimi (yt-dlp, gallery-dl, FFmpeg)
 """
 
 import asyncio
+from collections import deque
 import os
 
 async def stop_process(proc):
@@ -218,7 +219,9 @@ class ProcessManager:
             )
             
             # Stream real yt-dlp progress while keeping the complete diagnostics.
-            output_lines, error_lines = [], []
+            # Long-running downloads can emit thousands of progress updates.
+            # Keep bounded diagnostics; the final after_move path is printed last.
+            output_lines, error_lines = deque(maxlen=2000), deque(maxlen=2000)
             stream_sizes: dict[str, tuple[int, int | None]] = {}
             def report_line(line: str):
                 if not progress_callback:
