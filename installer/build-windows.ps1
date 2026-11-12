@@ -52,7 +52,7 @@ try {
 } finally { Pop-Location }
 Push-Location (Join-Path $root 'native-messaging')
 try {
-  python -m PyInstaller --noconfirm --clean --onefile --hidden-import video_tools --name prism-native-host --version-file ..\branding\windows-version.txt native_host.py
+  python -m PyInstaller --noconfirm --clean --onefile --hidden-import video_tools --hidden-import social_video_tools --name prism-native-host --version-file ..\branding\windows-version.txt native_host.py
   if ($LASTEXITCODE -ne 0) { throw 'native host build failed' }
   Copy-Item (Join-Path (Get-Location) 'dist\prism-native-host.exe') (Join-Path $target 'motor\prism-native-host.exe') -Force
 } finally { Pop-Location }
