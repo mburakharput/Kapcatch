@@ -41,6 +41,51 @@ class DesktopSmokeTests(unittest.TestCase):
         self.assertIn("prism-extension/dist", str(kapcatch_qt.EXTENSION).replace(chr(92), "/"))
         self.assertIn("Native Messaging", self.window.media_connection_hint.text())
 
+    def test_all_pages_fit_smaller_windows_with_scroll(self):
+        from PySide6.QtWidgets import QScrollArea
+        for width,height in ((800,600),(1024,768),(1280,850),(1920,1080)):
+            with self.subTest(size=(width,height)):
+                self.window.resize(width,height)
+                self.window.show()
+                self.app.processEvents()
+                self.assertEqual(self.window.width(),width)
+                self.assertEqual(self.window.height(),height)
+                for index in range(6):
+                    self.window.show_page(index)
+                    self.app.processEvents()
+                    current=self.window.stack.currentWidget()
+                    self.assertIsInstance(current,QScrollArea)
+                    self.assertTrue(current.viewport().width()>0)
+                    self.assertTrue(current.viewport().height()>0)
+                self.assertEqual(self.window.sidebar.width(),
+                                 188 if width<960 else 238)
+
+    def test_pending_queue_buttons_call_consent_endpoint(self):
+        from PySide6.QtWidgets import QListWidgetItem
+        entry=QListWidgetItem('pending')
+        entry.setData(Qt.ItemDataRole.UserRole,{
+            'id':'task_queued','status':'pending',
+        })
+        self.window.active_list.addItem(entry)
+        self.window.active_list.setCurrentItem(entry)
+        with patch.object(self.window,'work') as worker, patch('kapcatch_qt.api') as client:
+            self.window.move_pending('up')
+            worker.call_args.args[0]()
+            path,payload=client.call_args.args
+            self.assertEqual(path,'/api/task/task_queued/move')
+            self.assertEqual(payload['direction'],'up')
+            self.assertTrue(payload['user_confirmed'])
+
+    def test_concurrency_control_uses_explicit_request(self):
+        self.window.workers_choice.setValue(6)
+        with patch.object(self.window,'work') as worker, patch('kapcatch_qt.api') as client:
+            self.window.save_worker_count()
+            worker.call_args.args[0]()
+            path,payload=client.call_args.args
+            self.assertEqual(path,'/api/settings/concurrency')
+            self.assertEqual(payload['workers'],6)
+            self.assertTrue(payload['user_confirmed'])
+
     def test_sidebar_brand_icon_is_left_of_name(self):
         from PySide6.QtWidgets import QLabel
         widget = self.window.findChild(QLabel, "brandIcon")
