@@ -21,6 +21,7 @@ class PersistenceTests(unittest.IsolatedAsyncioTestCase):
     def manager(self):
         manager = TaskManager(workers=1)
         manager.state_file = self.path
+        manager.workers_file = Path(self.temp.name) / 'worker-preferences.json'
         return manager
 
     async def test_pending_task_restored_with_id(self):
@@ -85,6 +86,21 @@ class PersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a.status,TaskStatus.PENDING)
         with self.assertRaisesRegex(ValueError,'yönü'):
             await manager.move_pending_task(a.id,'invalid')
+
+    async def test_worker_count_requires_idle_and_persists(self):
+        manager=self.manager()
+        self.assertEqual((await manager.set_worker_count(6))['workers'],6)
+        saved=json.loads(manager.workers_file.read_text(encoding='utf-8'))
+        self.assertEqual(saved['workers'],6)
+        task=await manager.create_task('https://example.com/a.mp4',
+                                       'video',output_dir=self.temp.name)
+        with self.assertRaisesRegex(ValueError,'Aktif veya bekleyen'):
+            await manager.set_worker_count(2)
+        self.assertEqual(manager.workers_count,6)
+        await manager.cancel_task(task.id)
+        self.assertEqual((await manager.set_worker_count(2))['workers'],2)
+        with self.assertRaisesRegex(ValueError,'1–8'):
+            await manager.set_worker_count(12)
 
     async def test_terminal_task_not_requeued(self):
         m = self.manager()
