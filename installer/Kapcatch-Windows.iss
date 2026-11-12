@@ -1,6 +1,13 @@
 ﻿; Kapcatch all-in-one Windows installer; compile after build-windows.ps1 using Inno Setup 6.
 #define MyAppName "Kapcatch"
-#define MyAppVersion "0.4.0 RC1"
+#define MyAppVersion GetEnv("KAPCATCH_RELEASE_VERSION")
+#if MyAppVersion == ""
+  #define MyAppVersion "0.4.0-rc1"
+#endif
+#define MySetupOutput GetEnv("KAPCATCH_SETUP_BASENAME")
+#if MySetupOutput == ""
+  #define MySetupOutput "Kapcatch-Setup-0.4.0-RC1"
+#endif
 #if !FileExists("..\build-windows\motor\prism-native-host.exe")
   #error "prism-native-host.exe missing. Run build-windows.ps1 first."
 #endif
@@ -28,7 +35,7 @@ DefaultDirName={localappdata}\Programs\KLIPIVO
 DefaultGroupName=Kapcatch
 PrivilegesRequired=lowest
 OutputDir=..\release
-OutputBaseFilename=Kapcatch-Setup-0.4.0-RC1
+OutputBaseFilename={#MySetupOutput}
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
@@ -114,7 +121,7 @@ begin
     PowerShellExe := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
     VerifyArgs := '-NoProfile -ExecutionPolicy Bypass -File "' +
       ExpandConstant('{tmp}\verify-installed.ps1') + '" -InstallDir "' +
-      ExpandConstant('{app}') + '"';
+      ExpandConstant('{app}') + '" -ExpectedVersion "{#MyAppVersion}"';
     if (not Exec(PowerShellExe, VerifyArgs, '', SW_HIDE,
                  ewWaitUntilTerminated, Code)) or (Code <> 0) then
       RaiseException('Kapcatch dosya doğrulaması veya motor sağlık testi başarısız. ' +
