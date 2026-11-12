@@ -648,14 +648,21 @@ class TaskManager:
             logger.error('Task snapshot could not be restored: %s', exc)
 
     async def list_tasks(self, status: Optional[str] = None) -> list:
-        """Task listesi (opsiyonel status filtresi)"""
+        """Expose genuine pending queue order without inventing progress."""
         async with self.lock:
-            if status:
-                return [
-                    t.to_dict() for t in self.tasks.values()
-                    if t.status.value == status
-                ]
-            return [t.to_dict() for t in self.tasks.values()]
+            positions = {task.id: index+1 for index, task in
+                         enumerate(self.queue._queue)
+                         if task.status == TaskStatus.PENDING}
+            tasks = [t for t in self.tasks.values()
+                     if not status or t.status.value == status]
+            tasks.sort(key=lambda t: (0, positions[t.id]) if t.id in positions
+                       else (1, t.created_at.timestamp()))
+            result = []
+            for task in tasks:
+                entry = task.to_dict()
+                entry['queue_position'] = positions.get(task.id)
+                result.append(entry)
+            return result
     
     async def cleanup_old_tasks(self, max_age_hours: int = 24):
         """Eski taskları temizle"""
