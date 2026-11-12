@@ -86,25 +86,39 @@ foreach ($tool in @('ffmpeg','ffprobe','deno')) {
  $path=if($file.LinkTarget){$file.LinkTarget}else{$file.FullName}
  Copy-Item -LiteralPath $path -Destination (Join-Path $target "motor\$tool.exe") -Force
 }
-# Embed build-time publisher pin and version in the desktop EXE.
-# Unsigned local builds cannot install updates from GitHub.
+# Embed PackPilot's public Ed25519 verification key; NEVER include release.key.
+# The public key may initially be blank for local unsigned RC source tests.
 $signerDir = Join-Path $target 'signing-metadata'
 New-Item -ItemType Directory -Path $signerDir -Force | Out-Null
-$pinPath = Join-Path $signerDir 'trusted-update-signers.json'
-$pins = if ($SignReleaseThumbprint) { @($SignReleaseThumbprint.ToUpperInvariant()) } else { @() }
-@{sha1Thumbprints=$pins} | ConvertTo-Json -Depth 3 |
-    Set-Content -LiteralPath $pinPath -Encoding UTF8
 $releaseMetadata = Get-Content -LiteralPath (Join-Path $root 'RELEASE-INFO.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$pilotConfig = Get-Content -LiteralPath (Join-Path $root 'release-config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if ([string]$releaseMetadata.version -notmatch '^\d+\.\d+\.\d+(-rc\d+)?$') {
     throw 'RELEASE-INFO.json has an invalid version'
 }
+if ([string]$pilotConfig.version -ne [string]$releaseMetadata.version) {
+    throw 'PackPilot release-config.json version does not match RELEASE-INFO.json'
+}
+if ([string]$pilotConfig.signing_public_key -and
+    [string]$pilotConfig.signing_public_key -notmatch '^[0-9A-Fa-f]{64}$') {
+    throw 'PackPilot Ed25519 signing_public_key must be 64 hex characters'
+}
+if ([string]$pilotConfig.repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or
+    [string]$pilotConfig.asset_prefix -ne 'Kapcatch' -or
+    [string]$pilotConfig.tag_prefix -ne 'Kapcatch-v') {
+    throw 'PackPilot release channel configuration is invalid'
+}
+$channelPath = Join-Path $signerDir 'update-channel.json'
+@{repository=[string]$pilotConfig.repository;
+  asset_prefix=[string]$pilotConfig.asset_prefix;
+  tag_prefix=[string]$pilotConfig.tag_prefix;
+  signing_public_key=[string]$pilotConfig.signing_public_key} |
+    ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $channelPath -Encoding UTF8
 $releaseVersion=[string]$releaseMetadata.version
 $setupBase='Kapcatch-Setup-' + ($releaseVersion -replace '-rc([0-9]+)$','-RC$1')
 $sourceBase='Kapcatch-' + ($releaseVersion -replace '-rc([0-9]+)$','-RC$1') + '-Source.zip'
 $versionPath = Join-Path $signerDir 'app-version.json'
-@{version=[string]$releaseMetadata.version} | ConvertTo-Json -Depth 2 |
+@{version=$releaseVersion} | ConvertTo-Json -Depth 2 |
     Set-Content -LiteralPath $versionPath -Encoding UTF8
-# Sign binaries before recording installed component SHA-256 digests.
 foreach ($exe in @('prism-motor.exe','prism-native-host.exe')) {
     Sign-KapcatchPayload (Join-Path $target "motor\$exe")
 }
@@ -117,7 +131,7 @@ python -c "import PySide6"
 if ($LASTEXITCODE -ne 0) { throw 'PySide6 is missing; rerun without -UseInstalledDependencies' }
 Push-Location (Join-Path $root 'desktop')
 try {
-  python -m PyInstaller --noconfirm --clean --onefile --windowed --name Kapcatch --version-file ..\branding\windows-version.txt --icon ..\branding\kapcatch.ico --add-data "..\branding\kapcatch.png;branding" --add-data "${pinPath};." --add-data "${versionPath};." kapcatch_qt.py
+  python -m PyInstaller --noconfirm --clean --onefile --windowed --name Kapcatch --version-file ..\branding\windows-version.txt --icon ..\branding\kapcatch.ico --add-data "..\branding\kapcatch.png;branding" --add-data "${channelPath};." --add-data "${versionPath};." kapcatch_qt.py
   if ($LASTEXITCODE -ne 0) {throw 'desktop build failed'}
   New-Item -ItemType Directory -Force -Path (Join-Path $target 'desktop') | Out-Null
   Copy-Item -LiteralPath (Join-Path (Get-Location) 'dist\Kapcatch.exe') -Destination (Join-Path $target 'desktop\Kapcatch.exe') -Force
