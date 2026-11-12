@@ -73,7 +73,8 @@ try {
   Push-Location .\prism-engine
   try {
     $suite = @('tests.test_persistence_regression','tests.test_http_download',
-               'tests.test_http_task_integration','tests.test_ytdlp_command_fix',
+               'tests.test_http_task_integration','tests.test_format_variants',
+               'tests.test_ytdlp_command_fix',
                'tests.test_consent','tests.test_x_formats')
     if (!$SkipAudioConversion) { $suite += 'tests.test_processing' }
     python -m unittest @suite -v
