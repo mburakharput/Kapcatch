@@ -44,6 +44,8 @@ Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 [Files]
 ; Preflight runs before copying any DLL. Never install over active transfers.
 Source: "upgrade-guard.ps1"; Flags: dontcopy
+Source: "verify-installed.ps1"; Flags: dontcopy
+Source: "upgrade-rollback.ps1"; Flags: dontcopy
 Source: "..\build-windows\motor\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "..\build-windows\desktop\Kapcatch.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build-windows\extension\*"; DestDir: "{app}\extension"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -63,6 +65,9 @@ Name: "{autodesktop}\Kapcatch"; Filename: "{app}\Kapcatch.exe"; Tasks: desktopic
 Filename: "{app}\Kapcatch.exe"; Parameters: "{code:BrowserSetupArgs}"; Description: "Kapcatch’i aç"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  UpgradeInstallSucceeded: Boolean;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
@@ -71,6 +76,8 @@ var
 begin
   Result := '';
   ExtractTemporaryFile('upgrade-guard.ps1');
+  ExtractTemporaryFile('verify-installed.ps1');
+  ExtractTemporaryFile('upgrade-rollback.ps1');
   PowerShellExe := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
   Parameters := '-NoProfile -ExecutionPolicy Bypass -File "' +
     ExpandConstant('{tmp}\upgrade-guard.ps1') + '" -InstallDir "' +
@@ -93,9 +100,22 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Selection: String;
+  Code: Integer;
+  VerifyArgs: String;
+  PowerShellExe: String;
 begin
+  if CurStep = ssDone then
+    UpgradeInstallSucceeded := True;
   if CurStep = ssPostInstall then
   begin
+    PowerShellExe := ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe');
+    VerifyArgs := '-NoProfile -ExecutionPolicy Bypass -File "' +
+      ExpandConstant('{tmp}\\verify-installed.ps1') + '" -InstallDir "' +
+      ExpandConstant('{app}') + '"';
+    if (not Exec(PowerShellExe, VerifyArgs, '', SW_HIDE,
+                 ewWaitUntilTerminated, Code)) or (Code <> 0) then
+      RaiseException('Kapcatch dosya doğrulaması veya motor sağlık testi başarısız. ' +
+        'Kurulum iptal edilecek; eski sürüm otomatik geri yüklenmeye çalışılacak.');
     Selection := '';
     if WizardIsTaskSelected('chrome') then Selection := 'Chrome';
     if WizardIsTaskSelected('edge') then
@@ -112,3 +132,22 @@ end;
 
 
 
+
+procedure DeinitializeSetup();
+var
+  Parameters: String;
+  PowerShellExe: String;
+  ResultCode: Integer;
+begin
+  if not FileExists(ExpandConstant('{tmp}\\upgrade-rollback.ps1')) then
+    Exit;
+  PowerShellExe := ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe');
+  Parameters := '-NoProfile -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\\upgrade-rollback.ps1') + '" -InstallDir "' +
+    ExpandConstant('{app}') + '"';
+  if UpgradeInstallSucceeded then
+    Parameters := Parameters + ' -Commit';
+  if (not Exec(PowerShellExe, Parameters, '', SW_HIDE,
+               ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
+    Log('Kapcatch upgrade backup commit/rollback failed. Restore from upgrade-backups manually.');
+end;
