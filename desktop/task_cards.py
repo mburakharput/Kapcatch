@@ -43,9 +43,13 @@ def task_display(task: dict) -> dict:
     if not known:
         progress = 0
     progress = max(0, min(100, int(progress)))
+    position=task.get("queue_position")
+    status=titles.get(state, state[:60])
+    if state=="pending" and type(position) is int and position>=1:
+        status=f"Kuyrukta · #{position}"
     return {
         "title": display_name,
-        "status": titles.get(state, state[:60]),
+        "status": status,
         "detail": "  ·  ".join(v for v in (hostname, metric, speed, eta) if v),
         "percent": progress,
         "percent_known": known,
