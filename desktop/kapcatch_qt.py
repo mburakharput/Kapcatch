@@ -844,6 +844,19 @@ class Kapcatch(QMainWindow):
         theme_row.addWidget(self.theme_choice)
         theme_row.addStretch()
         layout.addLayout(theme_row)
+        workers_row=QHBoxLayout()
+        workers_row.addWidget(label('Eşzamanlı indirme'))
+        self.workers_choice=QSpinBox()
+        self.workers_choice.setRange(1,8)
+        self.workers_choice.setValue(int(self.settings.get('workers',4)))
+        self.workers_choice.setToolTip('1–8 indirme; yalnızca görevler beklemiyorken değişir')
+        workers_row.addWidget(self.workers_choice)
+        workers_save=QPushButton('Uygula')
+        workers_save.clicked.connect(self.save_worker_count)
+        workers_row.addWidget(workers_save)
+        workers_row.addStretch()
+        layout.addLayout(workers_row)
+        layout.addWidget(label('Aktif veya kuyruktaki indirmeler varken sayı değiştirilemez.', 'muted'))
         check = QPushButton('Motor bağlantısını kontrol et')
         check.clicked.connect(self.refresh)
         layout.addWidget(check, alignment=Qt.AlignmentFlag.AlignLeft)
@@ -889,6 +902,19 @@ class Kapcatch(QMainWindow):
         for combo in self.findChildren(SoftComboBox):
             combo.setProperty('lightTheme', light)
             combo.update()
+
+    def save_worker_count(self):
+        count=self.workers_choice.value()
+        def done(result):
+            value=int(result.get('workers',count))
+            self.settings['workers']=value
+            settings_save(self.settings)
+            self.workers_choice.setValue(value)
+            QMessageBox.information(self,'Kapcatch',
+                f'Eşzamanlı indirme sayısı {value} olarak kaydedildi.')
+        self.work(lambda: api('/api/settings/concurrency',
+                              {'user_confirmed':True,'workers':count}),
+                  done,self.failure)
 
     def set_theme(self, index):
         self.settings['theme'] = 'light' if index == 1 else 'dark'
