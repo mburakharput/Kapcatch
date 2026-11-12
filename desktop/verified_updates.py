@@ -1,11 +1,12 @@
-"""Verified Kapcatch installer discovery and staging.
+"""PackPilot-compatible Ed25519 verified Kapcatch updates.
 
-No silent updates: staged installers are launched only after a user's explicit
-confirmation, and only if the engine reports no active download tasks.
+Trust anchor: the public key embedded at build time, NEVER downloaded from
+GitHub. PackPilot signs the raw manifest JSON bytes, writes an ASCII hex
+Ed25519 signature to <prefix>-manifest.json.sig, and publishes both alongside
+the matching Setup EXE. An Authenticode signature is optional and separate.
 
-The update source is the official GitHub Releases API. The published asset must
-have a SHA-256 digest from GitHub Releases metadata, and downloads are restricted
-to GitHub release asset hosts over HTTPS. Never execute unverified bytes.
+Only official stable application-specific tags are eligible. No download or
+installer execution occurs without an explicit user action.
 """
 from __future__ import annotations
 
@@ -13,18 +14,24 @@ import hashlib
 import json
 import os
 import re
-import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-API_URL = "https://api.github.com/repos/mburakharput/Kapcatch/releases/latest"
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
 MAX_INSTALLER_BYTES = 500 * 1024 * 1024
-ASSET_PATTERN = re.compile(r"^Kapcatch-Setup-(\d+\.\d+\.\d+)\.exe$", re.I)
+MAX_MANIFEST_BYTES = 64 * 1024
+MAX_SIGNATURE_BYTES = 512
+MAX_RELEASE_JSON_BYTES = 4 * 1024 * 1024
 VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-rc(\d+))?$", re.I)
+SHA256_PATTERN = re.compile(r"^[0-9a-fA-F]{64}$")
+PUBLIC_KEY_PATTERN = re.compile(r"^[0-9a-fA-F]{64}$")
+SIGNATURE_PATTERN = re.compile(r"^[0-9a-fA-F]{128}$")
+CHANNEL_FILE = Path(__file__).resolve().parent / "update-channel.json"
 
 
 class UpdateError(RuntimeError):
@@ -32,12 +39,39 @@ class UpdateError(RuntimeError):
 
 
 def parse_version(value: str) -> tuple[int, int, int, int]:
+    if not isinstance(value, str):
+        raise UpdateError("Geçersiz uygulama sürümü")
     match = VERSION_PATTERN.fullmatch(value.strip())
     if not match:
         raise UpdateError("Geçersiz uygulama sürümü")
     major, minor, patch, rc = match.groups()
-    # Stable version is newer than every release candidate of the same number.
     return int(major), int(minor), int(patch), 0 if rc is None else -1000000 + int(rc)
+
+
+def load_channel(path: str | Path = CHANNEL_FILE) -> dict:
+    """Read immutable build-bundled trust configuration, fail closed."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise UpdateError("Güncelleme kanalı yapılandırması okunamadı") from exc
+    if not isinstance(data, dict):
+        raise UpdateError("Güncelleme kanalı geçersiz")
+    repository = data.get("repository")
+    prefix = data.get("asset_prefix")
+    tag_prefix = data.get("tag_prefix")
+    public_key = data.get("signing_public_key")
+    if (not isinstance(repository, str) or not re.fullmatch(
+            r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository)
+        or not isinstance(prefix, str) or
+        not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{1,63}", prefix)
+        or not isinstance(tag_prefix, str) or
+        not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{1,100}-v", tag_prefix)):
+        raise UpdateError("PackPilot yayın kanalı veya uygulama kimliği geçersiz")
+    if not isinstance(public_key, str) or not PUBLIC_KEY_PATTERN.fullmatch(public_key):
+        raise UpdateError(
+            "PackPilot Ed25519 açık anahtarı tanımlı değil. Güvenli güncelleme devre dışı")
+    return {"repository": repository, "asset_prefix": prefix,
+            "tag_prefix": tag_prefix, "signing_public_key": public_key.lower()}
 
 
 def safe_release_url(url: str) -> bool:
@@ -45,21 +79,28 @@ def safe_release_url(url: str) -> bool:
         return False
     try:
         parts = urlsplit(url)
-        hostname = parts.hostname or ""
-        return (parts.scheme == "https" and not parts.username and not parts.password
-                and parts.port is None
-                and hostname in {"github.com", "release-assets.githubusercontent.com",
-                                 "objects.githubusercontent.com"})
+        return (parts.scheme == "https" and not parts.username and
+                not parts.password and parts.port is None and
+                parts.hostname in {"github.com", "release-assets.githubusercontent.com",
+                                   "objects.githubusercontent.com"})
     except ValueError:
         return False
 
 
-def official_installer_url(url: str) -> bool:
+def official_asset_url(url: str, channel: dict, tag: str, name: str) -> bool:
     if not safe_release_url(url):
         return False
     parts = urlsplit(url)
-    return (parts.hostname == "github.com" and
-            parts.path.startswith("/mburakharput/Kapcatch/releases/download/"))
+    expected = f"/{channel['repository']}/releases/download/{quote(tag, safe='')}/{quote(name, safe='')}"
+    return parts.hostname == "github.com" and parts.path == expected and not parts.query and not parts.fragment
+
+
+def official_installer_url(url: str, channel: dict | None = None, tag: str | None = None,
+                           name: str | None = None) -> bool:
+    # Called by the staging path, which always supplies the verified identity.
+    if channel is None or tag is None or name is None:
+        return False
+    return official_asset_url(url, channel, tag, name)
 
 
 class CheckedRedirects(HTTPRedirectHandler):
@@ -73,166 +114,213 @@ def _opener():
     return build_opener(CheckedRedirects())
 
 
-def _json_get_release():
-    request = Request(API_URL, headers={
-        "User-Agent": "Kapcatch-Desktop-UpdateChecker",
-        "Accept": "application/vnd.github+json",
-    })
+def _read_url(url: str, limit: int, *, transport=None) -> bytes:
+    if not safe_release_url(url):
+        raise UpdateError("Güvenilmeyen güncelleme bağlantısı")
     try:
-        with _opener().open(request, timeout=12) as response:
-            data = response.read(1024 * 1024 + 1)
-            if len(data) > 1024 * 1024:
-                raise UpdateError("Sürüm bilgisi boyut sınırını aşıyor")
-            return json.loads(data)
+        request = Request(url, headers={"User-Agent": "Kapcatch-PackPilot-UpdateChecker"})
+        with (transport or _opener()).open(request, timeout=15) as response:
+            result = response.read(limit + 1)
+        if len(result) > limit:
+            raise UpdateError("Güncelleme meta verisi boyut sınırını aşıyor")
+        return result
     except HTTPError as exc:
-        if exc.code in (401, 403, 404):
-            raise UpdateError(
-                "Güncelleme yayınına erişilemiyor. Depo özel olabilir veya henüz "
-                "herkese açık bir sürüm yayımlanmamış olabilir."
-            ) from exc
-        raise UpdateError(f"Güncelleme sunucusu HTTP {exc.code} yanıtladı") from exc
-    except (OSError, ValueError, URLError) as exc:
-        raise UpdateError("Güncelleme bilgisine erişilemedi") from exc
+        raise UpdateError(f"GitHub yayın dosyasına erişilemedi: HTTP {exc.code}") from exc
+    except (OSError, URLError) as exc:
+        raise UpdateError("GitHub yayın dosyasına erişilemedi") from exc
 
 
-def check_update(current_version: str, release_data: dict | None = None) -> dict:
-    """Read and validate a public stable release's checksum before displaying it."""
-    if not VERSION_PATTERN.fullmatch(current_version):
-        raise UpdateError("Mevcut sürüm geçersiz")
-    release = release_data if release_data is not None else _json_get_release()
-    if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
-        raise UpdateError("Kararlı yayın bulunamadı")
-    tag = str(release.get("tag_name") or "").removeprefix("v")
-    available = parse_version(tag)
-    if available <= parse_version(current_version):
-        return {"update_available": False, "current": current_version, "latest": tag}
-    for asset in release.get("assets") or []:
-        if not isinstance(asset, dict):
+def _json_get_releases(channel: dict) -> list[dict]:
+    """Shared PackPilot repository can host many applications.
+
+    Never use /releases/latest: it would select whichever other app was
+    published most recently.
+    """
+    releases: list[dict] = []
+    for page in range(1, 6):
+        url = (f"https://api.github.com/repos/{channel['repository']}/releases"
+               f"?per_page=100&page={page}")
+        raw = _read_url(url, MAX_RELEASE_JSON_BYTES)
+        try:
+            batch = json.loads(raw)
+        except (ValueError, UnicodeError) as exc:
+            raise UpdateError("GitHub sürüm listesi geçersiz") from exc
+        if not isinstance(batch, list):
+            raise UpdateError("GitHub sürüm listesi geçersiz")
+        releases.extend(batch)
+        if len(batch) < 100:
+            break
+    return releases
+
+
+def _asset(release: dict, name: str, channel: dict, tag: str) -> dict:
+    matches = [asset for asset in release.get("assets", [])
+               if isinstance(asset, dict) and asset.get("name") == name]
+    if len(matches) != 1:
+        raise UpdateError(f"PackPilot yayın dosyası eksik veya yinelenmiş: {name}")
+    candidate = matches[0]
+    link = candidate.get("browser_download_url")
+    if not official_asset_url(link, channel, tag, name):
+        raise UpdateError("PackPilot yayın dosyası beklenmeyen depodan geliyor")
+    return candidate
+
+
+def _verify_manifest(raw: bytes, signature_ascii: bytes, channel: dict) -> dict:
+    if not raw or len(raw) > MAX_MANIFEST_BYTES or len(signature_ascii) > MAX_SIGNATURE_BYTES:
+        raise UpdateError("PackPilot imzalı manifest boyutu geçersiz")
+    try:
+        signature_hex = signature_ascii.decode("ascii").strip()
+        if not SIGNATURE_PATTERN.fullmatch(signature_hex):
+            raise ValueError("invalid hex signature")
+        key = Ed25519PublicKey.from_public_bytes(
+            bytes.fromhex(channel["signing_public_key"]))
+        key.verify(bytes.fromhex(signature_hex), raw)
+        manifest = json.loads(raw)
+    except (ValueError, InvalidSignature, UnicodeError, TypeError) as exc:
+        raise UpdateError("PackPilot Ed25519 manifest imzası geçersiz") from exc
+    if not isinstance(manifest, dict):
+        raise UpdateError("PackPilot manifest biçimi geçersiz")
+    return manifest
+
+
+def _valid_setup_name(name: str, prefix: str) -> bool:
+    if not isinstance(name, str) or not name or "/" in name or "\\" in name:
+        return False
+    # Accept PackPilot's Setup-x64 and the existing versioned Kapcatch setup.
+    return (name in {f"{prefix}-Setup-x64.exe", f"{prefix}-Setup.exe"} or
+            bool(re.fullmatch(re.escape(prefix) +
+                              r"-(?:Setup-\d+\.\d+\.\d+|\d+\.\d+\.\d+-Setup-x64)\.exe",
+                              name, re.I)))
+
+
+def check_update(current_version: str, release_data: list[dict] | dict | None = None,
+                 *, channel: dict | None = None, transport=None) -> dict:
+    """Only return a newer release after its PackPilot signature is verified."""
+    parse_version(current_version)
+    cfg = load_channel() if channel is None else channel
+    # Validation of the key also matters for injected test configurations.
+    if not PUBLIC_KEY_PATTERN.fullmatch(str(cfg.get("signing_public_key", ""))):
+        raise UpdateError("PackPilot Ed25519 açık anahtarı tanımlı değil")
+    releases = release_data if release_data is not None else _json_get_releases(cfg)
+    if isinstance(releases, dict):
+        releases = [releases]
+    if not isinstance(releases, list):
+        raise UpdateError("GitHub sürüm listesi geçersiz")
+    candidates = []
+    for release in releases:
+        if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
             continue
-        match = ASSET_PATTERN.fullmatch(str(asset.get("name") or ""))
-        if not match or match.group(1) != tag:
+        tag = release.get("tag_name")
+        if not isinstance(tag, str) or not tag.startswith(cfg["tag_prefix"]):
             continue
-        link = str(asset.get("browser_download_url") or "")
-        digest = str(asset.get("digest") or "")
-        size = asset.get("size")
-        if (not official_installer_url(link) or not re.fullmatch(r"sha256:[a-fA-F0-9]{64}", digest)
-                or not isinstance(size, int) or isinstance(size, bool)
-                or not 0 < size <= MAX_INSTALLER_BYTES):
-            raise UpdateError("Yayın dosyasının SHA-256 veya boyut doğrulaması eksik")
-        return {"update_available": True, "current": current_version,
-                "latest": tag, "url": link, "sha256": digest.split(":", 1)[1].lower(),
-                "size": size, "filename": asset["name"]}
-    raise UpdateError("Doğrulanabilir Windows kurulum dosyası bulunamadı")
+        version = tag[len(cfg["tag_prefix"]):]
+        if not VERSION_PATTERN.fullmatch(version) or "-rc" in version.lower():
+            continue
+        if parse_version(version) > parse_version(current_version):
+            candidates.append((parse_version(version), version, tag, release))
+    if not candidates:
+        return {"update_available": False, "current": current_version,
+                "latest": current_version}
+    _, version, tag, release = max(candidates, key=lambda item: item[0])
+    prefix = cfg["asset_prefix"]
+    manifest_name = f"{prefix}-manifest.json"
+    signature_name = manifest_name + ".sig"
+    manifest_asset = _asset(release, manifest_name, cfg, tag)
+    signature_asset = _asset(release, signature_name, cfg, tag)
+    raw = _read_url(manifest_asset["browser_download_url"],
+                    MAX_MANIFEST_BYTES, transport=transport)
+    signature = _read_url(signature_asset["browser_download_url"],
+                          MAX_SIGNATURE_BYTES, transport=transport)
+    manifest = _verify_manifest(raw, signature, cfg)
+    if (manifest.get("app") != prefix or manifest.get("version") != version or
+            manifest.get("tag") != tag):
+        raise UpdateError("PackPilot imzalı manifest uygulama/sürüm eşleşmesi başarısız")
+    filename = manifest.get("name")
+    if not _valid_setup_name(filename, prefix):
+        raise UpdateError("PackPilot kurulum dosyası adı geçersiz")
+    size = manifest.get("size")
+    digest = manifest.get("sha256")
+    if (not isinstance(size, int) or isinstance(size, bool)
+            or not 0 < size <= MAX_INSTALLER_BYTES
+            or not isinstance(digest, str) or not SHA256_PATTERN.fullmatch(digest)):
+        raise UpdateError("PackPilot kurulum boyutu veya SHA-256 geçersiz")
+    exe_asset = _asset(release, filename, cfg, tag)
+    if exe_asset.get("size") != size:
+        raise UpdateError("PackPilot kurulum dosyası boyutu manifest ile eşleşmiyor")
+    github_digest = exe_asset.get("digest")
+    if github_digest and github_digest.lower() != "sha256:" + digest.lower():
+        raise UpdateError("GitHub ve PackPilot SHA-256 kayıtları uyuşmuyor")
+    return {"update_available": True, "current": current_version,
+            "latest": version, "tag": tag, "url": exe_asset["browser_download_url"],
+            "sha256": digest.lower(), "size": size, "filename": filename,
+            "repository": cfg["repository"], "asset_prefix": prefix,
+            "tag_prefix": cfg["tag_prefix"], "signature_verified": True}
 
 
 def verify_staged_installer(path: str | Path, update: dict) -> None:
-    """Recheck the staged EXE immediately before Windows starts the installer."""
+    """Recheck file metadata and signed hash immediately before launching."""
     file = Path(path)
-    if file.name != update.get("filename") or not file.is_file() or file.is_symlink():
-        raise UpdateError("Kurulum dosyası bulunamadı veya güvenli değil")
+    if (not update.get("signature_verified") or
+            file.name != update.get("filename") or not file.is_file()
+            or file.is_symlink()):
+        raise UpdateError("Kurulum dosyası veya imzalı PackPilot kaydı güvenli değil")
     expected = update.get("sha256")
     size = update.get("size")
-    if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
+    if not isinstance(expected, str) or not SHA256_PATTERN.fullmatch(expected):
         raise UpdateError("Geçersiz kurulum SHA-256 kaydı")
     if not isinstance(size, int) or isinstance(size, bool) or not 0 < size <= MAX_INSTALLER_BYTES:
         raise UpdateError("Geçersiz kurulum boyutu")
     if file.stat().st_size != size:
         raise UpdateError("Kurulum dosyasının boyutu değişmiş")
-    digest = hashlib.sha256()
-    with file.open("rb") as handle:
-        while block := handle.read(1024 * 1024):
-            digest.update(block)
-    if digest.hexdigest() != expected:
-        raise UpdateError("Kurulum dosyası doğrulamadan sonra değişmiş")
-
-
-
-# Publisher certificate pins are embedded in each trusted desktop build.
-# Blank pins intentionally prevent automatic installer execution.
-SIGNER_PIN_FILE = Path(__file__).resolve().parent / 'trusted-update-signers.json'
-
-
-def verify_publisher_signature(path: str | Path, *, pin_file: str | Path = SIGNER_PIN_FILE,
-                               runner=None) -> str:
-    """Require Windows Authenticode Valid and an embedded publisher pin."""
-    if sys.platform != 'win32':
-        raise UpdateError("Windows dijital imza doğrulaması yalnızca Windows üzerinde yapılabilir")
-    try:
-        config = json.loads(Path(pin_file).read_text(encoding='utf-8-sig'))
-        pins = config.get('sha1Thumbprints')
-        if not isinstance(pins, list) or not pins or any(
-            not isinstance(pin, str) or not re.fullmatch(r'[0-9A-Fa-f]{40}', pin)
-            for pin in pins
-        ):
-            raise UpdateError("Güvenilir yayıncı sertifikası tanımlı değil. Güncelleme engellendi")
-        trusted = {pin.upper() for pin in pins}
-    except (OSError, json.JSONDecodeError, TypeError, AttributeError) as exc:
-        raise UpdateError("Güvenilir yayıncı sertifikası yapılandırması okunamadı") from exc
-    # Escape as a PowerShell single-quoted string; do not use shell=True.
-    literal_path = str(Path(path).resolve()).replace("'", "''")
-    script = (
-        "$ErrorActionPreference='Stop'; "
-        "$signature=Get-AuthenticodeSignature -LiteralPath '" + literal_path + "'; "
-        "$thumb=if($signature.SignerCertificate){$signature.SignerCertificate.Thumbprint}else{''}; "
-        "[pscustomobject]@{status=[string]$signature.Status;thumbprint=$thumb}"
-        " | ConvertTo-Json -Compress"
-    )
-    run = runner or subprocess.run
-    try:
-        result = run(['powershell.exe', '-NoProfile', '-NonInteractive',
-                      '-Command', script],
-                     capture_output=True, text=True, timeout=20, check=False)
-        if result.returncode != 0:
-            raise UpdateError("Windows dijital imza kontrolü başlatılamadı")
-        output = json.loads(result.stdout.strip())
-        thumb = str(output.get('thumbprint') or '').upper()
-        if output.get('status') != 'Valid':
-            raise UpdateError("Kurulum dosyasının Windows dijital imzası geçersiz veya eksik")
-        if thumb not in trusted:
-            raise UpdateError("Kurulum dosyası güvenilen Kapcatch yayıncısıyla imzalanmamış")
-        return thumb
-    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError) as exc:
-        raise UpdateError("Windows dijital imza doğrulaması tamamlanamadı") from exc
+    hasher = hashlib.sha256()
+    with file.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            hasher.update(chunk)
+    if hasher.hexdigest() != expected.lower():
+        raise UpdateError("Kurulum dosyası imzalı manifest doğrulamasından sonra değişmiş")
 
 
 def stage_installer(update: dict, directory: str | Path, opener=None) -> Path:
-    """Atomically stage a hash-verified official installer without executing it."""
-    if not update.get("update_available") or not official_installer_url(update.get("url")):
-        raise UpdateError("Güncelleme bağlantısı geçersiz")
-    expected_hash = update.get("sha256")
+    """Atomically stage only the Setup linked to a verified Ed25519 manifest."""
+    cfg = {"repository": update.get("repository"),
+           "asset_prefix": update.get("asset_prefix"),
+           "tag_prefix": update.get("tag_prefix")}
+    if (not update.get("signature_verified") or
+            not official_installer_url(update.get("url"), cfg,
+                                       update.get("tag"), update.get("filename")) or
+            not _valid_setup_name(update.get("filename"), cfg["asset_prefix"] or "")):
+        raise UpdateError("İmzalı PackPilot kurulum bağlantısı geçersiz")
+    digest = update.get("sha256")
     expected_size = update.get("size")
-    if (not isinstance(expected_hash, str)
-            or not re.fullmatch(r"[a-f0-9]{64}", expected_hash)
-            or not isinstance(expected_size, int) or isinstance(expected_size, bool)
-            or expected_size <= 0 or expected_size > MAX_INSTALLER_BYTES):
-        raise UpdateError("Dosya doğrulama bilgileri eksik")
-    filename = str(update.get("filename") or "")
-    if not ASSET_PATTERN.fullmatch(filename):
-        raise UpdateError("Güncelleme dosya adı geçersiz")
+    if (not isinstance(digest, str) or not SHA256_PATTERN.fullmatch(digest) or
+            not isinstance(expected_size, int) or isinstance(expected_size, bool) or
+            not 0 < expected_size <= MAX_INSTALLER_BYTES):
+        raise UpdateError("İmzalı PackPilot kurulum doğrulama bilgisi eksik")
     destination = Path(directory)
     destination.mkdir(parents=True, exist_ok=True)
-    temporary: Path | None = None
+    temporary = None
     try:
-        opener = opener or _opener()
-        request = Request(update["url"], headers={"User-Agent": "Kapcatch-Desktop-Updater"})
-        with opener.open(request, timeout=30) as response:
+        request = Request(update["url"], headers={"User-Agent": "Kapcatch-PackPilot-Updater"})
+        with (opener or _opener()).open(request, timeout=30) as response:
             length = response.headers.get("Content-Length")
             if length and (not length.isdecimal() or int(length) != expected_size):
                 raise UpdateError("Kurulum dosyasının boyutu uyuşmuyor")
-            hasher = hashlib.sha256()
             size = 0
+            hasher = hashlib.sha256()
             with tempfile.NamedTemporaryFile(prefix=".kapcatch-update-", suffix=".part",
                                              dir=destination, delete=False) as output:
                 temporary = Path(output.name)
                 while chunk := response.read(128 * 1024):
                     size += len(chunk)
                     if size > expected_size:
-                        raise UpdateError("İndirilen veri beklenen boyutu aştı")
+                        raise UpdateError("Kurulum dosyası beklenen boyutu aştı")
                     output.write(chunk)
                     hasher.update(chunk)
-        if size != expected_size or hasher.hexdigest() != expected_hash:
-            raise UpdateError("SHA-256 bütünlük kontrolü başarısız")
-        final = destination / filename
+        if size != expected_size or hasher.hexdigest() != digest.lower():
+            raise UpdateError("PackPilot imzalı SHA-256 doğrulaması başarısız")
+        final = destination / update["filename"]
+        if final.is_symlink():
+            raise UpdateError("Güncelleme dosyası sembolik bağlantıya yazılamaz")
         os.replace(temporary, final)
         temporary = None
         return final
