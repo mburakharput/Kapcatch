@@ -525,39 +525,52 @@ class TaskManager:
             if from_backup:
                 logger.warning('Primary task history corrupted; restored last durable backup')
                 self.state_file.unlink(missing_ok=True)
-            for item in entries:
-                if not isinstance(item, dict) or not str(item.get('id', '')).startswith('task_'):
-                    continue
-                task = Task(item['id'], item['url'], item['media_type'],
-                            item.get('format_spec'), item.get('output_dir'), item.get('page_url'),
-                            item.get('output_format','mp4'), item.get('max_height'), item.get('audio_bitrate'),
-                            item.get('title'), item.get('file_name'),
-                            item.get('http_connections', 4), item.get('expected_sha256'))
-                old_status = item.get('status', 'pending')
-                task.status = TaskStatus(old_status)
-                task.progress = item.get('progress', 0)
-                task.bytes_received = item.get('bytes_received')
-                task.total_bytes = item.get('total_bytes')
-                task.phase = item.get('phase', 'queued')
-                task.message = item.get('message', '')
-                task.output_file = item.get('output_file')
-                task.file_count = item.get('file_count', 0)
-                task.platform = item.get('platform')
-                task.error = item.get('error')
-                task.speed = item.get('speed')
-                task.eta = item.get('eta')
-                for field in ('created_at', 'started_at', 'completed_at'):
-                    val = item.get(field)
-                    if val:
-                        setattr(task, field, datetime.fromisoformat(val))
-                if task.status in (TaskStatus.PENDING, TaskStatus.DOWNLOADING, TaskStatus.PROCESSING):
-                    task.status = TaskStatus.AWAITING
-                    task.phase = 'awaiting_confirmation'
-                    task.message = ('Kurtarıldı; HTTP parçaları kullanıcı onayıyla doğrulanacak'
-                                    if task.media_type == 'file'
-                                    else 'Yeniden başlatmak için kullanıcı onayı bekleniyor')
-                    task.speed = task.eta = None
-                self.tasks[task.id] = task
+            for index, item in enumerate(entries):
+                # A single damaged task must not hide all remaining history.
+                try:
+                    if not isinstance(item, dict):
+                        continue
+                    task_id = item.get('id')
+                    if (not isinstance(task_id, str)
+                            or not re.fullmatch(r'task_[0-9a-f]{32}', task_id)
+                            or not isinstance(item.get('url'), str)
+                            or not isinstance(item.get('media_type'), str)):
+                        continue
+                    task = Task(task_id, item['url'], item['media_type'],
+                                item.get('format_spec'), item.get('output_dir'),
+                                item.get('page_url'), item.get('output_format','mp4'),
+                                item.get('max_height'), item.get('audio_bitrate'),
+                                item.get('title'), item.get('file_name'),
+                                item.get('http_connections', 4), item.get('expected_sha256'))
+                    task.status = TaskStatus(item.get('status', 'pending'))
+                    task.progress = item.get('progress')
+                    task.bytes_received = item.get('bytes_received')
+                    task.total_bytes = item.get('total_bytes')
+                    task.phase = item.get('phase', 'queued')
+                    task.message = item.get('message', '')
+                    task.output_file = item.get('output_file')
+                    task.file_count = item.get('file_count', 0)
+                    task.platform = item.get('platform')
+                    task.error = item.get('error')
+                    task.speed = item.get('speed')
+                    task.eta = item.get('eta')
+                    for field in ('created_at', 'started_at', 'completed_at'):
+                        val = item.get(field)
+                        if val:
+                            setattr(task, field, datetime.fromisoformat(val))
+                    if task.status in (TaskStatus.PENDING, TaskStatus.DOWNLOADING,
+                                       TaskStatus.PROCESSING):
+                        task.status = TaskStatus.AWAITING
+                        task.phase = 'awaiting_confirmation'
+                        task.progress = None
+                        task.message = ('Kurtarıldı; HTTP parçaları kullanıcı onayıyla doğrulanacak'
+                                        if task.media_type == 'file'
+                                        else 'Yeniden başlatmak için kullanıcı onayı bekleniyor')
+                        task.speed = task.eta = None
+                    self.tasks[task.id] = task
+                except (ValueError, TypeError, KeyError, OverflowError) as exc:
+                    logger.warning('Skipping invalid task history record %s: %s',
+                                   index, type(exc).__name__)
             self._save_tasks()
             logger.info('Recovered %s tasks', len(self.tasks))
         except (ValueError, KeyError, TypeError, OSError) as exc:
