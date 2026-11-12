@@ -55,6 +55,22 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[tabId]);
 
+  async function markTime(which:'start'|'end') {
+    if(!tabId)return;
+    try {
+      const result=await send<VideoStatus>('VIDEO_CONTROL',{tabId,command:{action:'status'}});
+      if(!result?.ok || typeof result.currentTime!=='number')
+        throw new Error(result?.error || 'Video zamanı okunamadı');
+      const time=result.currentTime.toFixed(1);
+      if(which==='start')setStart(time);
+      else setEnd(time);
+      setStatus(result);
+      setMessage('');
+    } catch(error) {
+      setMessage(error instanceof Error?error.message:'Video zamanı okunamadı');
+    }
+  }
+
   async function capturePageFrame() {
     if (!tabId || busy)return;
     setBusy(true);
@@ -152,6 +168,10 @@ export function VideoToolsTab({tabId, completedVideos}:{tabId:number|null;comple
       <div className={styles.inline}>
         <label>Başla <input type="number" min="0" step="0.1" value={start} onChange={e=>setStart(e.target.value)}/></label>
         <label>Bitir <input type="number" min="0" step="0.1" value={end} onChange={e=>setEnd(e.target.value)}/></label>
+      </div>
+      <div className={styles.inline}>
+        <button className={styles.secondary} onClick={()=>void markTime('start')} disabled={!tabId}>A = Şimdi</button>
+        <button className={styles.secondary} onClick={()=>void markTime('end')} disabled={!tabId}>B = Şimdi</button>
       </div>
       <div className={styles.inline}>
         <button className={styles.primary} onClick={()=>void control({action:'loop',start:a,end:b})}
