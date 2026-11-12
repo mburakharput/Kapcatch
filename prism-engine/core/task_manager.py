@@ -137,7 +137,16 @@ class Task:
 class TaskManager:
     """Async görev yönetim sistemi — worker pool pattern"""
     
-    def __init__(self, workers: int = 4):
+    def __init__(self, workers: int | None = None):
+        self.workers_file = config.STATE_DIR / 'worker-preferences.json'
+        if workers is None:
+            try:
+                stored = json.loads(self.workers_file.read_text(encoding='utf-8'))
+                workers = stored.get('workers', 4)
+            except (OSError, ValueError, TypeError, AttributeError):
+                workers = 4
+        if type(workers) is not int or not 1 <= workers <= 8:
+            raise ValueError('Eşzamanlı indirme sayısı 1–8 arasında olmalı')
         self.workers_count = workers
         self.tasks: Dict[str, Task] = {}
         self.queue: asyncio.Queue[Task] = asyncio.Queue()
@@ -416,6 +425,40 @@ class TaskManager:
             self._save_tasks()
             self.queue.put_nowait(task)
         return task.to_dict()
+
+    async def set_worker_count(self, workers: int) -> dict:
+        """Change concurrency only when no pending/active jobs can be interrupted."""
+        if type(workers) is not int or not 1 <= workers <= 8:
+            raise ValueError('Eşzamanlı indirme sayısı 1–8 arasında olmalı')
+        async with self.lock:
+            if any(t.status in (TaskStatus.PENDING,TaskStatus.DOWNLOADING,
+                                TaskStatus.PROCESSING)
+                   for t in self.tasks.values()):
+                raise ValueError('Aktif veya bekleyen indirmeler bitmeden bağlantı sayısı değiştirilemez')
+            existing = len(self.worker_tasks)
+            stopped = []
+            if self.running and workers < existing:
+                stopped = self.worker_tasks[workers:]
+                self.worker_tasks = self.worker_tasks[:workers]
+                for task in stopped:
+                    task.cancel()
+            elif self.running and workers > existing:
+                for index in range(existing,workers):
+                    self.worker_tasks.append(asyncio.create_task(self._worker(index)))
+            self.workers_count = workers
+            self.workers_file.parent.mkdir(parents=True,exist_ok=True)
+            temp = self.workers_file.with_suffix('.tmp')
+            try:
+                with temp.open('w',encoding='utf-8') as stream:
+                    json.dump({'workers':workers},stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temp,self.workers_file)
+            finally:
+                temp.unlink(missing_ok=True)
+        if stopped:
+            await asyncio.gather(*stopped,return_exceptions=True)
+        return {'workers':self.workers_count}
 
     async def move_pending_task(self, task_id: str, direction: str) -> dict:
         """Reorder only queued jobs; never interrupt an active transfer.
