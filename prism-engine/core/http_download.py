@@ -190,14 +190,20 @@ def download_file(url, destination, *, user_confirmed=False, connections=4,
                 stream.truncate(size)
     lock=threading.Lock()
     done_bytes=sum(parts[i][1]-parts[i][0]+1 for i in completed)
+    started = time.monotonic()
     def publish(n):
         nonlocal done_bytes
         with lock:
             done_bytes += n
             current=done_bytes
         if progress:
+            elapsed=max(time.monotonic()-started,0.01)
+            rate=max(0,(current-resumed_bytes)/elapsed)
+            eta=(size-current)/rate if size is not None and rate>0 else None
             progress({"phase":"downloading","bytes_received":current,
-                      "total_bytes":size,"progress":(current*100/size) if size else None})
+                      "total_bytes":size,"progress":(current*100/size) if size else None,
+                      "speed":f"{rate/1048576:.2f} MiB/s" if rate>0 else None,
+                      "eta":f"{eta:.0f} sn" if eta is not None else None})
     resumed_bytes = done_bytes
     if completed and progress:
         progress({"phase":"downloading","bytes_received":done_bytes,
