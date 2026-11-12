@@ -51,9 +51,9 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             output.write_bytes(b'valid')
             process=FakeProcess('')
             process.stdout,process.stderr=asyncio.StreamReader(),asyncio.StreamReader()
-            events=('PRISM_PROGRESS:1%|1MiB/s|00:10|avc1|none|137|1|100\\n'*2500)
+            events=('PRISM_PROGRESS:1%|1MiB/s|00:10|avc1|none|137|1|100\n'*2500)
             process.stdout.feed_data((events+
-                'PRISM_OUTPUT:'+json.dumps(str(output))+'\\n').encode())
+                'PRISM_OUTPUT:'+json.dumps(str(output))+'\n').encode())
             process.stdout.feed_eof()
             process.stderr.feed_eof()
             async def wait():
