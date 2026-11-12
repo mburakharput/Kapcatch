@@ -228,7 +228,7 @@ export function App(): React.ReactElement {
         {activeTab === 'downloads' && (
           <DownloadsTab downloads={downloads} history={history} />
         )}
-        {activeTab === 'tools' && <VideoToolsTab tabId={tabId} completedVideos={[...downloads,...history].filter(task=>task.status==='completed' && !!task.motorTaskId)} />}
+        {activeTab === 'tools' && <VideoToolsTab tabId={tabId} currentPageUrl={activePage?.url} detectedVideos={mediaItems.filter(item=>item.type==='video')} completedVideos={[...downloads,...history].filter(task=>task.status==='completed' && !!task.motorTaskId)} />}
         {activeTab === 'settings' && (
           <SettingsTab settings={settings} onSave={handleSaveSettings} />
         )}
