@@ -49,6 +49,8 @@ class InstallerPipelineContract(unittest.TestCase):
         updater=read('desktop/verified_updates.py')
         self.assertIn('release-config.json',build)
         self.assertIn('signing_public_key',config)
+        self.assertIn('AllowUnsignedLocalBuild',build)
+        self.assertIn('PackPilot Ed25519 açık anahtarı tanımlı değil',build)
         self.assertIn('Ed25519PublicKey',updater)
         self.assertIn('update-channel.json',build)
         self.assertIn('--add-data "${channelPath};."',build)
