@@ -38,6 +38,7 @@ import config
 from core.x_post import canonical_x_post
 from core.platforms import platform_for_url
 from core.yt_dlp_sidecar import command_for_engine
+from core.safe_logging import redact_diagnostics
 
 logger = logging.getLogger(__name__)
 
@@ -294,15 +295,15 @@ class ProcessManager:
                 detail = result['stderr'] or result['stdout']
                 error_lines = [line.strip() for line in detail.splitlines() if 'ERROR:' in line]
                 summary = error_lines[-1] if error_lines else (detail.strip().splitlines()[-1] if detail.strip() else 'ayrinti yok')
-                result['error'] = f'yt-dlp exit code {proc.returncode}: {summary[:600]}'
-                logger.error('yt-dlp failed (%s): %s', proc.returncode, detail[-8000:])
+                result['error'] = f'yt-dlp exit code {proc.returncode}: {redact_diagnostics(summary)[:600]}'
+                logger.error('yt-dlp failed (%s): %s', proc.returncode, redact_diagnostics(detail[-8000:]))
 
         except FileNotFoundError:
             result['error'] = 'yt-dlp not found. Install: pip install yt-dlp'
             logger.error(result['error'])
         except Exception as e:
             result['error'] = f'yt-dlp error: {e}'
-            logger.error(result['error'], exc_info=True)
+            logger.error(redact_diagnostics(result['error']), exc_info=True)
         
         return result
     
