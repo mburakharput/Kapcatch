@@ -86,6 +86,21 @@ class DesktopSmokeTests(unittest.TestCase):
             self.assertEqual(payload['workers'],6)
             self.assertTrue(payload['user_confirmed'])
 
+    def test_atomic_desktop_settings_recovers_browser_ids_from_backup(self):
+        import kapcatch_qt
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            path=pathlib.Path(folder)/'desktop.json'
+            with patch.object(kapcatch_qt,'SETTINGS',path):
+                kapcatch_qt.settings_save({'chrome_id':'a'*32,'theme':'dark'})
+                kapcatch_qt.settings_save({'chrome_id':'a'*32,
+                                           'edge_id':'b'*32,'theme':'light'})
+                self.assertEqual(kapcatch_qt.settings_read()['edge_id'],'b'*32)
+                path.write_text('{corrupted',encoding='utf-8')
+                restored=kapcatch_qt.settings_read()
+                self.assertEqual(restored['chrome_id'],'a'*32)
+                self.assertEqual(restored['theme'],'dark')
+
     def test_sidebar_brand_icon_is_left_of_name(self):
         from PySide6.QtWidgets import QLabel
         widget = self.window.findChild(QLabel, "brandIcon")
