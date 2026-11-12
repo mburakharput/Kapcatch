@@ -127,7 +127,7 @@ def dispatch(msg):
         if not isinstance(url,str) or not url.startswith(('https://','http://')):
             raise ValueError('Geçersiz medya bağlantısı')
         mtype=media.get('type','video')
-        if mtype not in ('video','audio','image','carousel'):
+        if mtype not in ('video','audio','image','carousel','file'):
             raise ValueError('Geçersiz medya türü')
         
         # pageUrl: YouTube gibi korumalı sitelerden indirmeler için gerekli
@@ -145,17 +145,24 @@ def dispatch(msg):
             'output_format': media.get('output_format', 'mp4'),
             'max_height': media.get('max_height'),
             'audio_bitrate': media.get('audio_bitrate'),
+            'file_name': media.get('file_name'),
+            'http_connections': media.get('http_connections', 4),
+            'expected_sha256': media.get('expected_sha256'),
         }
         if page_url:
             payload['page_url'] = page_url
         
         return request('POST', '/api/task', payload)
-    if kind in ('status','cancel','resume'):
+    if kind in ('status','cancel','resume','pause','retry'):
         task=msg.get('taskId','')
         if not isinstance(task,str) or len(task)>128 or not all(c.isalnum() or c in '_-' for c in task):
             raise ValueError('Geçersiz görev kimliği')
         route='/api/task/'+task
         if kind=='cancel':route+='/cancel'
+        if kind in ('pause','retry'):
+            if msg.get('userConfirmed') is not True:
+                raise ValueError('İşlem için kullanıcı onayı gerekli')
+            return request('POST', route+'/'+kind, {'user_confirmed':True})
         if kind == 'resume':
             if msg.get('userConfirmed') is not True:
                 raise ValueError('Devam Et onayı gerekli')
