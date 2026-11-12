@@ -12,7 +12,7 @@ try {
     $pending=Get-Content -LiteralPath $marker -Raw -Encoding UTF8 | ConvertFrom-Json
     $install=[IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
     $record=[IO.Path]::GetFullPath([string]$pending.install_dir).TrimEnd('\')
-    if (![string]::Equals($install,$record,[StringComparison]::OrdinalIgnoreCase)) {
+    if (-not [string]::Equals($install,$record,[StringComparison]::OrdinalIgnoreCase)) {
         throw 'Yedek kaydı başka bir kurulum dizinine ait'
     }
     $backup=[IO.Path]::GetFullPath([string]$pending.backup_dir).TrimEnd('\')
