@@ -117,6 +117,12 @@ class PackPilotUpdatesTests(unittest.TestCase):
                 with self.assertRaisesRegex(UpdateError, "Ed25519"):
                     check_update("0.4.0", release, channel=CHANNEL, transport=fake)
 
+    def test_wrong_ed25519_public_key_rejects_valid_packpilot_signature(self):
+        release, transport, _ = fixture_release()
+        wrong_key = dict(CHANNEL, signing_public_key="0" * 64)
+        with self.assertRaisesRegex(UpdateError, "Ed25519"):
+            check_update("0.4.0", release, channel=wrong_key, transport=transport)
+
     def test_missing_signature_or_wrong_publisher_or_wrong_size_rejected(self):
         release, transport, _ = fixture_release()
         for altered in (
