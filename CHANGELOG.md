@@ -3,6 +3,12 @@
 Bu sürüm GitHub'daki geliştirme dalında hazırlanmıştır. Windows kurulum EXE'si henüz derlenmemiş ve gerçek tarayıcı kabul testleri tamamlanmamıştır.
 
 - PySide6 tabanlı yeni Windows arayüzü ve açık/koyu tema
+- Chrome/Edge eklentisinde Video Araçları: 0.5x–3x hız, ses, sessize alma, A–B tekrar
+- Açık sayfadaki videonun görünen karesini PNG olarak kaydetme
+- Tamamlanmış Kapcatch indirmesini veya seçilen yerel videoyu GIF'e dönüştürme, MP4 kesme, PNG kare çıkarma
+- FFmpeg işlemlerinde kullanıcı onayı, 30 saniyelik bölüm sınırı, dosya güvenliği ve orijinalin korunması
+- Native Messaging protokolü v6, eski bağlantı programı için anlaşılır hata
+- Video araçları için çevrimdışı ve gerçek FFmpeg dönüştürme testleri
 - Uygulama genelinde kalite/biçim/filtre/tema seçicilerinin keskin sistem oku yerine yumuşak anti-aliased chevron ile düzenlenmesi; Chrome/Edge ortak ızgara hizalaması ve koyu temada kontrastlı logo zemini
 - Windows 0xC0000005 çökmesi için Qt işçi/sinyal ömrü, arayüz kapanışında havuz boşaltma ve yenileme çakışması korumaları
 - Kaynak testinde Python faulthandler tanılama ve Qt işçi kapanış stres regresyonu
