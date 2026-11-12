@@ -430,6 +430,45 @@ class TaskManager:
             await asyncio.gather(job, return_exceptions=True)
         return True
 
+    async def pause_task(self, task_id: str) -> bool:
+        """Pause only HTTP transfers with a checked cancellation token."""
+        async with self.lock:
+            task = self.tasks.get(task_id)
+            if not task or task.media_type != 'file' or task.status not in (
+                TaskStatus.DOWNLOADING, TaskStatus.PENDING
+            ):
+                return False
+            task.status = TaskStatus.PAUSED
+            task.message = 'Duraklatıldı; doğrulanmış HTTP parçaları korunuyor'
+            task.phase = 'paused'
+            event = self.cancel_events.get(task_id)
+            if event:
+                event.set()
+            job = self.active_jobs.get(task_id)
+            self._save_tasks()
+            if job:
+                job.cancel()
+        if job:
+            await asyncio.gather(job, return_exceptions=True)
+        return True
+
+    async def retry_task(self, task_id: str) -> dict:
+        """Explicit retry creates a NEW task; original history remains."""
+        old = self.get_task(task_id)
+        if not old or old.status not in (
+            TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.COMPLETED
+        ):
+            raise ValueError('Yalnızca tamamlanmış veya başarısız görev yeniden denenebilir')
+        new = await self.create_task(
+            url=old.url, media_type=old.media_type, format_spec=old.format_spec,
+            output_dir=old.output_dir, page_url=old.page_url,
+            output_format=old.output_format, max_height=old.max_height,
+            audio_bitrate=old.audio_bitrate, title=old.title,
+            file_name=old.file_name, http_connections=old.http_connections,
+            expected_sha256=old.expected_sha256,
+        )
+        return new.to_dict()
+
     def _save_tasks(self):
         """Atomic local snapshot; token/credentials are never stored."""
         self.state_file.parent.mkdir(parents=True, exist_ok=True)
