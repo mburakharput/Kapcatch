@@ -342,13 +342,27 @@ class TaskManager:
         max_height: Optional[int] = None,
         audio_bitrate: Optional[int] = None,
         title: Optional[str] = None,
+        file_name: Optional[str] = None,
+        http_connections: int = 4,
+        expected_sha256: Optional[str] = None,
     ) -> Task:
         """Yeni görev oluştur ve kuyrukta beklet"""
         if self.updating:
             raise ValueError('Güncelleme sürüyor')
         from folder_policy import validate_folder
         output_dir = validate_folder(output_dir or str(config.DOWNLOAD_DIR))
-        task_id = f'task_{uuid.uuid4().hex[:12]}'
+        if media_type == 'file':
+            from core.http_download import validate_public_url
+            validate_public_url(url)
+            if type(http_connections) is not int or not 1 <= http_connections <= 8:
+                raise ValueError('HTTP bağlantı sayısı 1–8 arasında olmalı')
+            if expected_sha256 is not None and not re.fullmatch('[0-9a-fA-F]{64}', expected_sha256):
+                raise ValueError('SHA-256 değeri geçersiz')
+            file_name = file_name or unquote(urlsplit(url).path.rsplit('/', 1)[-1]) or 'dosya.bin'
+            file_name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', file_name).strip(' .')[:120]
+            if not file_name or file_name.split('.')[0].upper() in ('CON','AUX','NUL','PRN','COM1','LPT1'):
+                file_name = 'Kapcatch-dosya.bin'
+        task_id = f'task_{uuid.uuid4().hex}'
         task = Task(
             task_id=task_id,
             url=url,
@@ -360,6 +374,9 @@ class TaskManager:
             max_height=max_height,
             audio_bitrate=audio_bitrate,
             title=title,
+            file_name=file_name,
+            http_connections=http_connections,
+            expected_sha256=expected_sha256,
         )
         
         async with self.lock:
@@ -367,21 +384,22 @@ class TaskManager:
             self._save_tasks()
         
         await self.queue.put(task)
-        logger.info(f'📝 Task created: {task_id} | {media_type} | {url[:40]}...')
-        if page_url:
-            logger.info(f'   Page URL: {page_url[:60]}...')
+        logger.info('📝 Task created: %s | %s | %s',
+                    task_id, media_type, urlsplit(url).hostname)
         
         return task
     
     async def resume_task(self, task_id):
         async with self.lock:
             task = self.tasks.get(task_id)
-            if self.updating or not task or task.status != TaskStatus.AWAITING:
+            if self.updating or not task or task.status not in (TaskStatus.AWAITING, TaskStatus.PAUSED):
                 raise ValueError('Görev devam ettirilemez')
             from folder_policy import validate_folder
             task.output_dir = validate_folder(task.output_dir)
             task.status = TaskStatus.PENDING
             task.phase = 'queued'
+            task.message = ('HTTP: doğrulanmış parçalardan devam deneniyor' if task.media_type == 'file'
+                            else 'Yeniden kuyruğa alındı; aynı bayttan devam garantisi yok')
             task.error = None
             self._save_tasks()
             self.queue.put_nowait(task)
@@ -395,7 +413,7 @@ class TaskManager:
         """Pending jobs are skipped; running subprocess jobs are cancelled."""
         async with self.lock:
             task = self.tasks.get(task_id)
-            if not task or task.status not in (TaskStatus.AWAITING, TaskStatus.PENDING, TaskStatus.DOWNLOADING, TaskStatus.PROCESSING):
+            if not task or task.status not in (TaskStatus.AWAITING, TaskStatus.PAUSED, TaskStatus.PENDING, TaskStatus.DOWNLOADING, TaskStatus.PROCESSING):
                 return False
             task.status = TaskStatus.CANCELLED
             task.message = 'İptal edildi'
@@ -403,6 +421,9 @@ class TaskManager:
             task.updated_at = datetime.now()
             self._save_tasks()
             job = self.active_jobs.get(task_id)
+            event = self.cancel_events.get(task_id)
+            if event:
+                event.set()
             if job:
                 job.cancel()
         if job:
@@ -418,6 +439,12 @@ class TaskManager:
             json.dump(payload, file, ensure_ascii=False)
             file.flush()
             os.fsync(file.fileno())
+        if self.state_file.exists():
+            backup = self.state_file.with_suffix('.json.bak')
+            try:
+                shutil.copy2(self.state_file, backup)
+            except OSError:
+                logger.warning('Task snapshot backup could not be written')
         os.replace(tmp, self.state_file)
 
     def _restore_tasks(self):
@@ -433,7 +460,8 @@ class TaskManager:
                 task = Task(item['id'], item['url'], item['media_type'],
                             item.get('format_spec'), item.get('output_dir'), item.get('page_url'),
                             item.get('output_format','mp4'), item.get('max_height'), item.get('audio_bitrate'),
-                            item.get('title'))
+                            item.get('title'), item.get('file_name'),
+                            item.get('http_connections', 4), item.get('expected_sha256'))
                 old_status = item.get('status', 'pending')
                 task.status = TaskStatus(old_status)
                 task.progress = item.get('progress', 0)
@@ -454,7 +482,9 @@ class TaskManager:
                 if task.status in (TaskStatus.PENDING, TaskStatus.DOWNLOADING, TaskStatus.PROCESSING):
                     task.status = TaskStatus.AWAITING
                     task.phase = 'awaiting_confirmation'
-                    task.message = 'Devam Et onayı bekleniyor'
+                    task.message = ('Kurtarıldı; HTTP parçaları kullanıcı onayıyla doğrulanacak'
+                                    if task.media_type == 'file'
+                                    else 'Yeniden başlatmak için kullanıcı onayı bekleniyor')
                     task.speed = task.eta = None
                 self.tasks[task.id] = task
             self._save_tasks()
@@ -494,6 +524,8 @@ class TaskManager:
         logger.info('🛑 TaskManager kapatılıyor...')
         self.running = False
         self._save_tasks()
+        for event in self.cancel_events.values():
+            event.set()
         
         # Worker tasks'ları cancel et
         for task in self.worker_tasks:
