@@ -49,6 +49,8 @@ class InstallerPipelineContract(unittest.TestCase):
         self.assertIn('Sign-KapcatchPayload',build)
         self.assertIn('trusted-update-signers.json',build)
         self.assertIn('app-version.json',build)
+        self.assertIn('--add-data "${pinPath};."',build)
+        self.assertIn('--add-data "${versionPath};."',build)
         self.assertIn('releaseVersion',build)
         self.assertIn('KAPCATCH_SETUP_BASENAME',setup)
         self.assertIn('ExpectedVersion',setup)
