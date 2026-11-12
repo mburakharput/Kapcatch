@@ -18,8 +18,7 @@ from urllib.request import Request, urlopen
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, QSize, Slot
 from PySide6.QtGui import QIcon, QPixmap, QPainter, QPen, QColor
 from media_cards import MediaCard, fetch_thumbnail, safe_thumbnail_url
-from verified_updates import (check_update, stage_installer, verify_staged_installer,
-                              verify_publisher_signature)
+from verified_updates import check_update, stage_installer, verify_staged_installer
 from app_version import installed_version
 from task_cards import TaskCard
 from installation_doctor import installation_report
@@ -1093,10 +1092,10 @@ class Kapcatch(QMainWindow):
         def done(path):
             self.staged_installer = path
             self.update_install_btn.setEnabled(True)
-            self.update_status.setText('SHA-256 kontrolü tamamlandı. Windows yayıncı imzası kurulumdan önce doğrulanacak: ' + path.name)
+            self.update_status.setText('PackPilot Ed25519 imzası ve SHA-256 doğrulandı: ' + path.name)
             answer = QMessageBox.question(
                 self, 'Doğrulanan güncelleme hazır',
-                'SHA-256 doğrulandı. Yayıncı dijital imzası da doğrulanırsa Windows kurulumunu başlatmak istiyor musun? '
+                'PackPilot Ed25519 imzası ve SHA-256 doğrulandı. Windows kurulumunu başlatmak istiyor musun? '
                 'Kapcatch kurulum sırasında kapanabilir.',
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
@@ -1113,7 +1112,6 @@ class Kapcatch(QMainWindow):
     def launch_verified_installer(self, path):
         try:
             verify_staged_installer(path, self.available_update or {})
-            verify_publisher_signature(path)
             subprocess.Popen([str(path)], cwd=str(path.parent),
                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except (OSError, ValueError, RuntimeError) as error:
