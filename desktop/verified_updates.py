@@ -168,9 +168,11 @@ def verify_publisher_signature(path: str | Path, *, pin_file: str | Path = SIGNE
         trusted = {pin.upper() for pin in pins}
     except (OSError, json.JSONDecodeError, TypeError, AttributeError) as exc:
         raise UpdateError("Güvenilir yayıncı sertifikası yapılandırması okunamadı") from exc
+    # Escape as a PowerShell single-quoted string; do not use shell=True.
+    literal_path = str(Path(path).resolve()).replace("'", "''")
     script = (
         "$ErrorActionPreference='Stop'; "
-        "$signature=Get-AuthenticodeSignature -LiteralPath $args[0]; "
+        "$signature=Get-AuthenticodeSignature -LiteralPath '" + literal_path + "'; "
         "$thumb=if($signature.SignerCertificate){$signature.SignerCertificate.Thumbprint}else{''}; "
         "[pscustomobject]@{status=[string]$signature.Status;thumbprint=$thumb}"
         " | ConvertTo-Json -Compress"
@@ -178,7 +180,7 @@ def verify_publisher_signature(path: str | Path, *, pin_file: str | Path = SIGNE
     run = runner or subprocess.run
     try:
         result = run(['powershell.exe', '-NoProfile', '-NonInteractive',
-                      '-Command', script, str(Path(path).resolve())],
+                      '-Command', script],
                      capture_output=True, text=True, timeout=20, check=False)
         if result.returncode != 0:
             raise UpdateError("Windows dijital imza kontrolü başlatılamadı")
