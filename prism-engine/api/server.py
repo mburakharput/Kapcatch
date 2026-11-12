@@ -61,6 +61,7 @@ class TaskResponse(BaseModel):
     page_url: Optional[str] = None
     file_name: Optional[str] = None
     http_connections: Optional[int] = None
+    queue_position: Optional[int] = None
     status: str
     phase: str
     progress: Optional[float] = None  # None = toplam bilinmiyor, yüzde üretme
@@ -406,6 +407,7 @@ def create_app(task_manager: TaskManager) -> FastAPI:
                 page_url=task_dict.get('page_url'),
                 file_name=task_dict.get('file_name'),
                 http_connections=task_dict.get('http_connections'),
+                queue_position=task_dict.get('queue_position'),
                 status=task_dict['status'],
                 phase=task_dict['phase'],
                 progress=task_dict['progress'],
