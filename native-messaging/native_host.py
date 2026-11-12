@@ -13,7 +13,7 @@ ROOT = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) el
 TOKEN = Path(os.environ.get('KLIPIVO_HOME', str(Path.home() / '.prism'))) / 'engine-token'
 PORT = int(os.environ.get('KLIPIVO_PORT', '9999'))
 BASE = f'http://127.0.0.1:{PORT}'
-BRIDGE_PROTOCOL_VERSION = 5
+BRIDGE_PROTOCOL_VERSION = 6
 
 def request(method, route, payload=None):
     if not route.startswith('/api/'):
@@ -100,7 +100,7 @@ def dispatch(msg):
         return health
     if kind == 'bridge_info':
         return {'bridge_protocol_version': BRIDGE_PROTOCOL_VERSION, 'supports_formats': True,
-                'supports_media_snapshots': True}
+                'supports_media_snapshots': True, 'supports_video_tools': True}
     if kind == 'media_snapshot':
         snapshot = msg.get('snapshot')
         if not isinstance(snapshot, dict):
