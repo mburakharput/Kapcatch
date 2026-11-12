@@ -309,6 +309,15 @@ def create_app(task_manager: TaskManager) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(409, str(exc))
 
+    @app.post('/api/task/{task_id}/move')
+    async def move_pending_task(task_id: str, req: dict):
+        if req.get('user_confirmed') is not True:
+            raise HTTPException(409, 'Kuyruk sırası değiştirme onayı gerekli')
+        try:
+            return await task_manager.move_pending_task(task_id, req.get('direction'))
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+
     @app.post('/api/task/{task_id}/pause')
     async def pause_task(task_id: str, req: dict):
         if req.get('user_confirmed') is not True:
