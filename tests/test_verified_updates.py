@@ -101,6 +101,23 @@ class PackPilotUpdatesTests(unittest.TestCase):
         self.assertFalse(check_update("0.4.0", [other], channel=CHANNEL)
                          ["update_available"])
 
+    def test_signed_online_setup_name_is_supported(self):
+        for setup_name in ("Kapcatch-Setup-0.5.0-Online.exe",
+                           "Kapcatch-Setup-x64-Online.exe"):
+            with self.subTest(setup_name=setup_name):
+                release, transport, _ = fixture_release(setup_name=setup_name)
+                result = check_update("0.4.0", release, channel=CHANNEL,
+                                      transport=transport)
+                self.assertTrue(result["update_available"])
+                self.assertEqual(result["filename"], setup_name)
+
+    def test_signed_online_setup_rejects_unexpected_filename(self):
+        release, transport, _ = fixture_release(
+            setup_name="Kapcatch-Setup-0.5.0-Online.exe.bat")
+        with self.assertRaisesRegex(UpdateError, "adı geçersiz"):
+            check_update("0.4.0", release, channel=CHANNEL,
+                         transport=transport)
+
     def test_tampered_manifest_or_signature_rejected(self):
         release, transport, _ = fixture_release()
         manifest_url = release["assets"][0]["browser_download_url"]

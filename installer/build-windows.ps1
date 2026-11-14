@@ -2,6 +2,7 @@
 param(
     [switch]$UseInstalledDependencies,
     [switch]$AllowUnsignedLocalBuild,
+    [string]$RuntimeManifestPath = '',
     [string]$SignReleaseThumbprint = ''
 )
 if ($SignReleaseThumbprint -and $SignReleaseThumbprint -notmatch '^[A-Fa-f0-9]{40}$') {
@@ -165,6 +166,24 @@ $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -En
 # Apply the same acceptance rules used by PackPilot's independent build route.
 python (Join-Path $root 'installer\accept-build.py') --mode stage --stage $target --root $root
 if ($LASTEXITCODE -ne 0) { throw 'Shared Kapcatch/PackPilot stage acceptance failed' }
+# PackPilot-supplied pinned metadata. Online packaging must never infer SHA from the download.
+if ($RuntimeManifestPath) {
+  $runtimeConfig = [IO.Path]::GetFullPath($RuntimeManifestPath)
+  if (!(Test-Path -LiteralPath $runtimeConfig -PathType Leaf)) { throw 'PackPilot runtime asset manifest missing' }
+  $pinned = Get-Content -LiteralPath $runtimeConfig -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($pinned.schema -ne 1 -or !$pinned.tools) { throw 'PackPilot runtime asset manifest schema invalid' }
+  foreach ($name in @('ffmpeg','ffprobe','deno')) {
+    $record = $pinned.tools.$name
+    $binary = Join-Path $target "motor\$name.exe"
+    if (!$record -or [string]$record.binary_sha256 -notmatch '^[0-9a-fA-F]{64}$' -or
+        (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash -ne [string]$record.binary_sha256) {
+      throw "PackPilot runtime binary SHA-256 mismatch: $name"
+    }
+  }
+  Copy-Item -LiteralPath $runtimeConfig -Destination (Join-Path $target 'runtime-assets.json') -Force
+  powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'installer\resolve-runtime.ps1') -Action Scan -InstallDir (Join-Path $target 'motor') -ManifestPath (Join-Path $target 'runtime-assets.json')
+  if ($LASTEXITCODE -ne 0) { throw 'PackPilot runtime metadata rejected' }
+}
 Write-Host "Built outputs in $target" -ForegroundColor Green
 # Compile the release installer after all payload checks succeed.
 $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
@@ -175,22 +194,42 @@ if(!$compiler) {
 if($compiler) {
   $previousVersion=$env:KAPCATCH_RELEASE_VERSION
   $previousBase=$env:KAPCATCH_SETUP_BASENAME
+  $originalInstallMode=$env:KAPCATCH_INSTALL_MODE
   try {
     $env:KAPCATCH_RELEASE_VERSION=$releaseVersion
     $env:KAPCATCH_SETUP_BASENAME=$setupBase
+    $env:KAPCATCH_INSTALL_MODE='offline'
     & $compiler (Join-Path $root 'installer\Kapcatch-Windows.iss')
     if ($LASTEXITCODE -ne 0) {throw 'Inno Setup package build failed'}
   } finally {
     $env:KAPCATCH_RELEASE_VERSION=$previousVersion
     $env:KAPCATCH_SETUP_BASENAME=$previousBase
+    $env:KAPCATCH_INSTALL_MODE=$originalInstallMode
   }
   Write-Host "Windows installer: $root\release\$setupBase.exe" -ForegroundColor Green
+  if ($RuntimeManifestPath) {
+    $onlineBase = $setupBase + '-Online'
+    $previousMode = $env:KAPCATCH_INSTALL_MODE
+    try {
+      $env:KAPCATCH_INSTALL_MODE = 'online'
+      $env:KAPCATCH_SETUP_BASENAME = $onlineBase
+      & $compiler (Join-Path $root 'installer\Kapcatch-Windows.iss')
+      if ($LASTEXITCODE -ne 0) { throw 'Online Inno Setup build failed' }
+    } finally {
+      $env:KAPCATCH_INSTALL_MODE = $previousMode
+      $env:KAPCATCH_SETUP_BASENAME = $previousBase
+    }
+    Write-Host "Online installer: $root\release\$onlineBase.exe" -ForegroundColor Green
+  }
 } else {
   throw 'Inno Setup 6 not found. The release installer was not created.'
 }
 
 # Sign the final installer before calculating release SHA-256 sums.
 Sign-KapcatchPayload (Join-Path $root "release\$setupBase.exe")
+if ($RuntimeManifestPath) {
+  Sign-KapcatchPayload (Join-Path $root "release\$onlineBase.exe")
+}
 # Local deliverables only. This does not publish a GitHub release.
 $releasePath=Join-Path $root 'release'
 $setupPath=Join-Path $releasePath "$setupBase.exe"
@@ -211,6 +250,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Source archive generation failed' }
 } finally { Pop-Location }
 $artifacts=@($setupPath,$sourceZip,(Join-Path $extensionRelease 'manifest.json'))
+if ($RuntimeManifestPath) { $artifacts += (Join-Path $releasePath "$onlineBase.exe") }
 $shaEntries=@(foreach($item in $artifacts) {
   if (!(Test-Path -LiteralPath $item -PathType Leaf)) {
     throw "Missing release artifact: $item"

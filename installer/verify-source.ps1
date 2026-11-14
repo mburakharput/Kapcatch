@@ -74,6 +74,7 @@ try {
     'test_packpilot_contract.py',
     'test_packpilot_release_verifier.py',
     'test_dual_build_acceptance.py',
+    'test_optional_runtime_installer.py',
     'test_safe_logging.py',
     'test_desktop_qt_smoke.py',
     'test_media_cards_04.py',

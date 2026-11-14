@@ -191,11 +191,16 @@ def _verify_manifest(raw: bytes, signature_ascii: bytes, channel: dict) -> dict:
 def _valid_setup_name(name: str, prefix: str) -> bool:
     if not isinstance(name, str) or not name or "/" in name or "\\" in name:
         return False
-    # Accept PackPilot's Setup-x64 and the existing versioned Kapcatch setup.
-    return (name in {f"{prefix}-Setup-x64.exe", f"{prefix}-Setup.exe"} or
-            bool(re.fullmatch(re.escape(prefix) +
-                              r"-(?:Setup-\d+\.\d+\.\d+|\d+\.\d+\.\d+-Setup-x64)\.exe",
-                              name, re.I)))
+    # Only known PackPilot/installer naming patterns; manifest signature must
+    # still bind the exact filename, size, application, version, tag and hash.
+    return (name in {
+        f"{prefix}-Setup-x64.exe", f"{prefix}-Setup.exe",
+        f"{prefix}-Setup-x64-Online.exe", f"{prefix}-Setup-Online.exe",
+    } or bool(re.fullmatch(
+        re.escape(prefix) +
+        r"-(?:Setup-\d+\.\d+\.\d+(?:-RC\d+)?(?:-Online)?|"
+        r"\d+\.\d+\.\d+-Setup-x64(?:-Online)?)\.exe",
+        name, re.I)))
 
 
 def check_update(current_version: str, release_data: list[dict] | dict | None = None,
