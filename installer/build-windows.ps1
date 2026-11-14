@@ -194,14 +194,17 @@ if(!$compiler) {
 if($compiler) {
   $previousVersion=$env:KAPCATCH_RELEASE_VERSION
   $previousBase=$env:KAPCATCH_SETUP_BASENAME
+  $originalInstallMode=$env:KAPCATCH_INSTALL_MODE
   try {
     $env:KAPCATCH_RELEASE_VERSION=$releaseVersion
     $env:KAPCATCH_SETUP_BASENAME=$setupBase
+    $env:KAPCATCH_INSTALL_MODE='offline'
     & $compiler (Join-Path $root 'installer\Kapcatch-Windows.iss')
     if ($LASTEXITCODE -ne 0) {throw 'Inno Setup package build failed'}
   } finally {
     $env:KAPCATCH_RELEASE_VERSION=$previousVersion
     $env:KAPCATCH_SETUP_BASENAME=$previousBase
+    $env:KAPCATCH_INSTALL_MODE=$originalInstallMode
   }
   Write-Host "Windows installer: $root\release\$setupBase.exe" -ForegroundColor Green
   if ($RuntimeManifestPath) {
