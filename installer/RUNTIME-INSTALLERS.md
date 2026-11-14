@@ -12,8 +12,9 @@ Run PackPilot's normal Windows build and packaging flow.
 
 The smaller variant still contains Kapcatch, its native host, engine, extension,
 and all necessary program libraries, but *excludes only* ffmpeg.exe, ffprobe.exe,
-and deno.exe. At installation it scans the **Kapcatch installation directory**
-for exact SHA-256-pinned binaries and checks each executable runs. It shows
+and deno.exe. At installation it scans the **Kapcatch installation directory and PATH-discoverable tools**
+for exact SHA-256-pinned binaries and checks each executable runs. Compatible external
+binaries are copied into Kapcatch's own directory without changing the originals. It shows
 statuses and asks for permission before any downloads. Existing system copies
 are never modified or removed; only binaries with the pinned exact hashes are
 accepted. The first install normally needs all three downloads. Existing
