@@ -59,7 +59,7 @@ try {
         $report += [pscustomobject]@{ name=$name; status=$(if ($found) {'Mevcut - dogrulandi'} else {'Eksik veya uyumsuz - kurulacak'}) }
     }
     if ($ReportPath) {
-        $report | ConvertTo-Json | Set-Content -LiteralPath $ReportPath -Encoding UTF8
+        ($report | ForEach-Object { "$($_.name): $($_.status)" }) | Set-Content -LiteralPath $ReportPath -Encoding ASCII
     }
     $report | ForEach-Object { Write-Host "$($_.name): $($_.status)" }
     if ($Action -eq 'Scan') { exit 0 }
@@ -94,9 +94,18 @@ try {
                     continue
                 }
                 if (-not $response.IsSuccessStatusCode) { Fail "Runtime download failed: $name" }
+                if ($response.Content.Headers.ContentLength -gt 500MB) { Fail 'Runtime download too large' }
                 $stream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
                 $output = [IO.File]::Create($zipPath)
-                try { $stream.CopyTo($output) } finally { $output.Dispose(); $stream.Dispose() }
+                try {
+                    $buffer = New-Object byte[] (1024 * 1024)
+                    $total = 0L
+                    while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                        $total += $read
+                        if ($total -gt 500MB) { Fail 'Runtime download too large' }
+                        $output.Write($buffer, 0, $read)
+                    }
+                } finally { $output.Dispose(); $stream.Dispose() }
                 $response.Dispose()
                 break
             }
@@ -105,7 +114,7 @@ try {
         if ((Digest $zipPath) -ne ([string]$item.sha256).ToLowerInvariant()) {
             Fail "Downloaded archive SHA-256 mismatch: $name"
         }
-        Add-Type -AssemblyName System.IO.Compression
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
         $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
         try {
             $selected = @($archive.Entries | Where-Object { $_.FullName -ceq [string]$item.archive_entry })
