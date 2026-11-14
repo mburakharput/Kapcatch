@@ -21,6 +21,16 @@ function Is-ValidTool([string]$Path,[string]$Name,[string]$ExpectedDigest) {
         return ($job.ExitCode -eq 0)
     } catch { return $false }
 }
+function Find-CompatibleTool([string]$Name,[string]$ExpectedDigest) {
+    # Read-only discovery. Copy only exact pinned binaries; never change PATH.
+    $candidates = @(Get-Command ($Name + '.exe') -All -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandType -eq 'Application' } |
+        ForEach-Object { $_.Source })
+    foreach ($path in ($candidates | Select-Object -Unique)) {
+        if (Is-ValidTool $path $Name $ExpectedDigest) { return $path }
+    }
+    return $null
+}
 function Manifest-Check([string]$Path) {
     if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { Fail 'Runtime manifest missing' }
     $config = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -56,7 +66,11 @@ try {
         $item = $manifest.tools.$name
         $target = Join-Path $install ($name + '.exe')
         $found = Is-ValidTool $target $name ([string]$item.binary_sha256)
-        $report += [pscustomobject]@{ name=$name; status=$(if ($found) {'Mevcut - dogrulandi'} else {'Eksik veya uyumsuz - kurulacak'}) }
+        $localSource = if ($found) { $null } else { Find-CompatibleTool $name ([string]$item.binary_sha256) }
+        $status = if ($found) { 'Mevcut - dogrulandi' } elseif ($localSource) {
+            'Bilgisayarda uyumlu - kopyalanacak'
+        } else { 'Eksik veya uyumsuz - indirilecek' }
+        $report += [pscustomobject]@{ name=$name; status=$status; source=$localSource }
     }
     if ($ReportPath) {
         ($report | ForEach-Object { "$($_.name): $($_.status)" }) | Set-Content -LiteralPath $ReportPath -Encoding ASCII
@@ -72,9 +86,18 @@ try {
         if ($entry.status -eq 'Mevcut - dogrulandi') { continue }
         $name = $entry.name
         $item = $manifest.tools.$name
+        if ($entry.source) {
+            New-Item -ItemType Directory -Path $install -Force | Out-Null
+            Copy-Item -LiteralPath $entry.source -Destination (Join-Path $install ($name + '.exe')) -Force
+            if (!(Is-ValidTool (Join-Path $install ($name + '.exe')) $name ([string]$item.binary_sha256))) {
+                Fail "Local runtime verification failed: $name"
+            }
+            continue
+        }
         $zipPath = Join-Path $tempDir ($name + '.zip')
         $candidate = Join-Path $tempDir ($name + '.exe')
         # Redirects must not leave the trusted hosts. Suppress cross-host redirects.
+        Add-Type -AssemblyName System.Net.Http
         $handler = New-Object System.Net.Http.HttpClientHandler
         $handler.AllowAutoRedirect = $false
         $client = New-Object System.Net.Http.HttpClient($handler)
