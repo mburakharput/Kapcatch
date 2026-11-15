@@ -1,36 +1,30 @@
-﻿; Kapcatch all-in-one Windows installer; compile after build-windows.ps1 using Inno Setup 6.
+﻿; Kapcatch Windows setup, intentionally separate from the versioned application build.
 #define MyAppName "Kapcatch"
 #define ThinRuntime (GetEnv("KAPCATCH_INSTALL_MODE") == "online")
 #define MyAppVersion GetEnv("KAPCATCH_RELEASE_VERSION")
 #if MyAppVersion == ""
-  #define MyAppVersion "0.4.0-rc1"
+  #error "KAPCATCH_RELEASE_VERSION is required; invoke installer/build-setup.ps1 -Version"
 #endif
 #define MySetupOutput GetEnv("KAPCATCH_SETUP_BASENAME")
 #if MySetupOutput == ""
-  #define MySetupOutput "Kapcatch-Setup-0.4.0-RC1"
+  #error "KAPCATCH_SETUP_BASENAME is required"
 #endif
-#if !FileExists("..\build-windows\motor\prism-native-host.exe")
-  #error "prism-native-host.exe missing. Run build-windows.ps1 first."
+#if !FileExists("..\dist\prism-native-host.exe") || !FileExists("..\dist\prism-motor.exe") || !FileExists("..\dist\Kapcatch.exe")
+  #error "Application EXEs missing in dist. Run build-windows.ps1 -Version first."
 #endif
-#if !FileExists("..\build-windows\motor\prism-motor.exe")
-  #error "prism-motor.exe missing. Run build-windows.ps1 first."
+#if !FileExists("..\dist\extension\manifest.json") || !FileExists("..\dist\kapcatch-component-manifest.json")
+  #error "Application manifest or extension missing from dist."
 #endif
-#if !FileExists("..\build-windows\desktop\Kapcatch.exe")
-  #error "Kapcatch.exe missing. Run build-windows.ps1 first."
-#endif
-#if !FileExists("..\build-windows\extension\manifest.json")
-  #error "Extension manifest missing. Run build-windows.ps1 first."
-#endif
-#if !FileExists("..\build-windows\motor\ffmpeg.exe") || !FileExists("..\build-windows\motor\ffprobe.exe") || !FileExists("..\build-windows\motor\deno.exe")
-  #error "Media runtime files missing. Run build-windows.ps1 first."
+#if !FileExists("..\dist\ffmpeg.exe") || !FileExists("..\dist\ffprobe.exe") || !FileExists("..\dist\deno.exe")
+  #error "Runtime binaries missing from dist."
 #endif
 #if ThinRuntime
-  #if !FileExists("..\build-windows\runtime-assets.json")
-    #error "Online installer requires pinned runtime-assets.json"
+  #if !FileExists("..\dist\runtime-assets.json")
+    #error "Online setup requires PackPilot-pinned dist/runtime-assets.json"
   #endif
 #endif
-#if !DirExists("..\build-windows\motor\_internal") || !FileExists("..\build-windows\extension\src\popup\index.html")
-  #error "Motor runtime or extension popup missing. Run build-windows.ps1 first."
+#if !DirExists("..\dist\_internal") || !FileExists("..\dist\extension\src\popup\index.html")
+  #error "Motor runtime or extension popup missing from dist."
 #endif
 [Setup]
 AppId={{7B3EA4F8-B6B6-45D5-AB29-9DE4F1E26518}
@@ -60,18 +54,11 @@ Source: "upgrade-guard.ps1"; Flags: dontcopy
 Source: "verify-installed.ps1"; Flags: dontcopy
 Source: "upgrade-rollback.ps1"; Flags: dontcopy
 #if ThinRuntime
-Source: "resolve-runtime.ps1"; Flags: dontcopy
-Source: "..\build-windows\runtime-assets.json"; Flags: dontcopy
-#endif
-#if ThinRuntime
-Source: "..\build-windows\motor\*"; DestDir: "{app}"; Excludes: "ffmpeg.exe,ffprobe.exe,deno.exe"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\dist\runtime-assets.json"; Flags: dontcopy
+Source: "..\dist\*"; DestDir: "{app}"; Excludes: "ffmpeg.exe,ffprobe.exe,deno.exe,runtime-assets.json"; Flags: recursesubdirs createallsubdirs ignoreversion
 #else
-Source: "..\build-windows\motor\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\dist\*"; DestDir: "{app}"; Excludes: "runtime-assets.json"; Flags: recursesubdirs createallsubdirs ignoreversion
 #endif
-Source: "..\build-windows\desktop\Kapcatch.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\build-windows\extension\*"; DestDir: "{app}\extension"; Flags: recursesubdirs createallsubdirs ignoreversion
-
-Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Tasks]
 Name: "desktopicon"; Description: "Masaüstü kısayolu oluştur"; Flags: unchecked
