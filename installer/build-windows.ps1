@@ -39,10 +39,10 @@ $engine = Join-Path $root 'prism-engine'
 $ext = Join-Path $root 'prism-extension'
 $target = Join-Path $root 'dist'
 $metadataDir = Join-Path $root 'build-metadata'
-$versionParts = $Version -split '[-.]'
 # Mandatory -Version must fail BEFORE dependencies, tests or any output change.
 python (Join-Path $root 'installer\write-build-version.py') --version $Version --output $metadataDir
 if ($LASTEXITCODE -ne 0) { throw 'Invalid -Version; build cancelled before dependency installation' }
+# Keep the dynamically generated extension metadata limited to the build process.
 $env:KAPCATCH_BUILD_VERSION = $Version
 $env:KAPCATCH_WINDOWS_VERSION_FILE = Join-Path $metadataDir 'windows-version.txt'
 # Fail before packaging if the complete local source regression is broken.
@@ -158,7 +158,9 @@ $manifest = [ordered]@{ version=$releaseVersion; files=$payloadHashes }
 $manifestPath = Join-Path $target 'kapcatch-component-manifest.json'
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding utf8
 # Copy runtime resources into the flat, directly runnable dist directory.
+New-Item -ItemType Directory -Force -Path (Join-Path $target 'licenses') | Out-Null
 Copy-Item -Path (Join-Path $root 'licenses\*') -Destination (Join-Path $target 'licenses') -Force
+Copy-Item -LiteralPath (Join-Path $metadataDir 'build-info.json') -Destination (Join-Path $target 'build-info.json') -Force
 # The source accepts its tracked release metadata; staged acceptance uses the
 # requested build version rather than a hard-coded release-config version.
 python (Join-Path $root 'installer\accept-build.py') --mode stage --stage $target --root $root --version $Version
