@@ -56,3 +56,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-setup.ps1 
 ```
 
 Never use -AllowUnsignedLocalBuild for a signed production release. PackPilot supplies and retains application-specific Ed25519 signing keys. Optional authenticated RuntimeManifestPath belongs to build-setup.ps1; never to the binary compiler. The app version is generated into embedded app-version.json, Windows EXE resources, extension manifest and dist/release-config.json. Inno Setup must not compile from the application build script.
+
+## Build-time customization from PackPilot
+
+Kapcatch's binary build now accepts optional `-Publisher`, `-ProductName`, `-FileDescription` and `-IconPath` parameters along with mandatory `-Version`. PackPilot supplies these **before** running PyInstaller; no post-build EXE resource editing is needed.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -Version 0.4.0-rc1 -Publisher mburakharput -ProductName Kapcatch -FileDescription "Medya Indirme Merkezi" -IconPath .\branding\kapcatch.ico -AllowUnsignedLocalBuild
+```
+
+Only the displayed Windows file metadata and icon are customizable. Internal executable names, extension identity, Native Messaging host name, release repository and Ed25519 trust anchor remain stable. The setup-specific publisher/name/icon settings are controlled separately by `installer/Kapcatch-Windows.iss` and PackPilot's Setup stage.
