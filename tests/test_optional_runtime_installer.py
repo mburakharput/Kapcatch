@@ -22,11 +22,11 @@ class OptionalRuntimeInstallerContract(unittest.TestCase):
 
     def test_online_setup_never_runs_without_pinned_manifest(self):
         iss = read("installer/Kapcatch-Windows.iss")
-        build = read("installer/build-windows.ps1")
+        build = read("installer/build-setup.ps1")
         self.assertIn('runtime-assets.json', iss)
         self.assertIn("RuntimeManifestPath", build)
-        self.assertIn("runtime asset manifest missing", build)
-        self.assertIn("binary SHA-256 mismatch", build)
+        self.assertIn("Pinned runtime manifest missing", build)
+        self.assertIn("Pinned binary SHA-256 mismatch", build)
         self.assertIn("resolve-runtime.ps1", build)
 
     def test_consent_and_scan_precede_install(self):
