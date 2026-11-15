@@ -71,11 +71,11 @@ Aktif indirme sürüyorsa pencere kapatıldığında test motoru arka planda kor
 **Kaynak testi başarılı olduktan sonra tam kurulum paketi üret**:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -Version 0.4.0-rc1 -AllowUnsignedLocalBuild
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-setup.ps1 -Version 0.4.0-rc1 -Mode offline
 ```
 
-Bu betik önce yerel testleri doğrular, ardından EXE ve Inno Setup kurulumunu
-oluşturur. Çıktı: `release/Kapcatch-Setup-0.4.0-RC1.exe`.
+İlk betik önce bağımlılıkları ve testleri doğrular, uygulama EXE ve çalışma dosyalarını `dist/` klasöründe hazırlar. **Setup oluşturmaz.** İkinci betik kurulum dosyasını ayrı üretir. `-Version` zorunludur; sürüm uygulama arayüzüne ve Windows EXE bilgilerine gömülür. `-AllowUnsignedLocalBuild` yalnızca yerel test içindir.
 Chrome/Edge eklentilerini etkinleştirmek için tarayıcının güvenlik onayları
 kullanıcıya aittir; otomatik atlanmaz.
 
@@ -183,7 +183,7 @@ Proje kökünde PowerShell ile çalıştırın.
 
     powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1
 
-Betik bağımlılıkları yükler, testleri çalıştırır ve EXE'leri paketler. Eksik motor, native host veya medya bileşeni derlemeyi durdurur. Inno Setup hem sistem hem kullanıcının LocalAppData altındaki Programs klasöründe aranır.
+İlk betik bağımlılıkları yükler, testleri çalıştırır ve çalıştırılabilir uygulamayı `dist/` klasörüne çıkarır. İkinci betik Inno Setup ile ayrıca kurulum dosyası oluşturur; mevcut yükseltme koruması, geri alma ve sağlık kontrolü aynı şekilde korunur. Inno Setup hem sistem hem kullanıcının LocalAppData altındaki Programs klasöründe aranır.
 
 Eklentiyi geliştirmek için prism-extension klasöründe npm ci, npm run typecheck, npm test ve npm run build komutlarını kullanın.
 
