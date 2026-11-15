@@ -1,6 +1,6 @@
 # Installer and publication artifacts are separate from application compilation.
 param(
-  [Parameter(Mandatory=$true)][string]$Version,
+  [string]$Version = '',
   [ValidateSet('offline','online','both')][string]$Mode = 'offline',
   [string]$RuntimeManifestPath = '',
   [string]$SignReleaseThumbprint = ''
