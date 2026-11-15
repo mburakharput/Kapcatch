@@ -61,7 +61,7 @@ class InstallerPipelineContract(unittest.TestCase):
         self.assertIn('KAPCATCH_SETUP_BASENAME',setup)
         self.assertIn('KAPCATCH_SETUP_BASENAME',setup_build)
         self.assertIn('write-build-version.py',build)
-        self.assertIn('[Parameter(Mandatory=$true)][string]$Version',build)
+        self.assertIn("[string]$Version = ''",build)
         self.assertIn("Join-Path $root 'dist'",build)
         self.assertIn('ExpectedVersion',setup)
         self.assertIn('ExpectedVersion',verify)
