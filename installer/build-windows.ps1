@@ -52,15 +52,18 @@ $checkArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
 if (!$UseInstalledDependencies) { $checkArgs += '-InstallDependencies' }
 & powershell.exe @checkArgs
 if ($LASTEXITCODE -ne 0) { throw 'Local source verification failed; Windows package aborted' }
-New-Item -ItemType Directory -Force -Path $target | Out-Null
-foreach ($name in @('extension','_internal','licenses')) {
- $item=Join-Path $target $name
- if(Test-Path -LiteralPath $item) {
-  $resolved=(Resolve-Path -LiteralPath $item).Path
-  if(!$resolved.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)) {throw 'Unsafe output path'}
-  Move-Item -LiteralPath $resolved -Destination ($resolved+'.previous-'+[guid]::NewGuid().ToString('N'))
- }
+# A clean dist prevents stale DLLs/EXEs and previous extensions being packaged.
+# Preserve any previous build alongside dist; never copy it into a new Setup.
+if (Test-Path -LiteralPath $target) {
+  $existing = Get-Item -LiteralPath $target -Force
+  if ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw 'Refusing to replace a reparse-linked dist directory'
+  }
+  if (!$existing.PSIsContainer) { throw 'dist output path is not a directory' }
+  $backup = Join-Path $root ('dist.previous-' + [guid]::NewGuid().ToString('N'))
+  Move-Item -LiteralPath $target -Destination $backup
 }
+New-Item -ItemType Directory -Force -Path $target | Out-Null
 Push-Location $ext
 try {
   if (!$UseInstalledDependencies) { npm.cmd ci; if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' } }
