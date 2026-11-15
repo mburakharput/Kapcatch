@@ -60,7 +60,7 @@ if (Test-Path -LiteralPath $target) {
     throw 'Refusing to replace a reparse-linked dist directory'
   }
   if (!$existing.PSIsContainer) { throw 'dist output path is not a directory' }
-  $backup = Join-Path $root ('dist.previous-' + [guid]::NewGuid().ToString('N'))
+  $backup = Join-Path ([IO.Path]::GetTempPath()) ('Kapcatch-dist-previous-' + [guid]::NewGuid().ToString('N'))
   Move-Item -LiteralPath $target -Destination $backup
 }
 New-Item -ItemType Directory -Force -Path $target | Out-Null
@@ -110,7 +110,7 @@ $pilotConfig = Get-Content -LiteralPath (Join-Path $root 'release-config.json') 
 if ([string]$pilotConfig.signing_public_key -and [string]$pilotConfig.signing_public_key -notmatch '^[0-9A-Fa-f]{64}$') {
   throw 'PackPilot Ed25519 signing_public_key must be 64 hex characters'
 }
-if (![string]$pilotConfig.signing_public_key -and !$AllowUnsignedLocalBuild) {
+if (-not [string]$pilotConfig.signing_public_key -and -not $AllowUnsignedLocalBuild) {
   throw 'PackPilot Ed25519 açık anahtarı tanımlı değil. Önce release-config.json signing_public_key alanını gerçek PackPilot açık anahtarıyla eşleştirin. Yalnız yerel imzasız deneme için -AllowUnsignedLocalBuild kullanın.'
 }
 # PackPilot consumes the build-specific metadata, not the tracked default version.
