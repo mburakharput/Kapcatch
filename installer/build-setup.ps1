@@ -78,6 +78,7 @@ if($compiler) {
     $onlineBase = $setupBase + '-Online'
     $previousMode = $env:KAPCATCH_INSTALL_MODE
     try {
+      $env:KAPCATCH_RELEASE_VERSION = $releaseVersion
       $env:KAPCATCH_INSTALL_MODE = 'online'
       $env:KAPCATCH_SETUP_BASENAME = $onlineBase
       & $compiler (Join-Path $root 'installer\Kapcatch-Windows.iss')
