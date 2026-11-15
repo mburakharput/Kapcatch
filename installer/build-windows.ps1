@@ -1,6 +1,10 @@
 # Kapcatch: build application binaries only. Setup is handled by build-setup.ps1.
 param(
     [string]$Version = '',
+    [string]$Publisher = 'Kapcatch',
+    [string]$ProductName = 'Kapcatch',
+    [string]$FileDescription = 'Kapcatch',
+    [string]$IconPath = '',
     [switch]$UseInstalledDependencies,
     [switch]$AllowUnsignedLocalBuild,
     [string]$SignReleaseThumbprint = ''
@@ -40,8 +44,21 @@ $ext = Join-Path $root 'prism-extension'
 $target = Join-Path $root 'dist'
 $metadataDir = Join-Path $root 'build-metadata'
 # Mandatory -Version must fail BEFORE dependencies, tests or any output change.
-python (Join-Path $root 'installer\write-build-version.py') --version $Version --output $metadataDir
+# PackPilot can customize Windows Properties before any PyInstaller execution.
+$resourceArgs = @((Join-Path $root 'installer\write-build-version.py'),
+  '--version', $Version, '--output', $metadataDir,
+  '--publisher', $Publisher, '--product-name', $ProductName,
+  '--file-description', $FileDescription)
+python @resourceArgs
 if ($LASTEXITCODE -ne 0) { throw 'Invalid -Version; build cancelled before dependency installation' }
+$resolvedIcon = Join-Path $root 'branding\kapcatch.ico'
+if ($IconPath) {
+  $resolvedIcon = [IO.Path]::GetFullPath($IconPath)
+  if (!(Test-Path -LiteralPath $resolvedIcon -PathType Leaf) -or
+      [IO.Path]::GetExtension($resolvedIcon) -ne '.ico') {
+    throw 'Invalid -IconPath: an existing .ico file is required before build'
+  }
+}
 # Keep the dynamically generated extension metadata limited to the build process.
 $env:KAPCATCH_BUILD_VERSION = $Version
 $env:KAPCATCH_WINDOWS_VERSION_FILE = Join-Path $metadataDir 'windows-version.txt'
@@ -139,7 +156,7 @@ python -c "import PySide6"
 if ($LASTEXITCODE -ne 0) { throw 'PySide6 is missing; rerun without -UseInstalledDependencies' }
 Push-Location (Join-Path $root 'desktop')
 try {
-  python -m PyInstaller --noconfirm --clean --onefile --windowed --name Kapcatch --version-file "$env:KAPCATCH_WINDOWS_VERSION_FILE" --icon ..\branding\kapcatch.ico --add-data "..\branding\kapcatch.png;branding" --add-data "${channelPath};." --add-data "${versionPath};." kapcatch_qt.py
+  python -m PyInstaller --noconfirm --clean --onefile --windowed --name Kapcatch --version-file "$env:KAPCATCH_WINDOWS_VERSION_FILE" --icon "$resolvedIcon" --add-data "..\branding\kapcatch.png;branding" --add-data "${channelPath};." --add-data "${versionPath};." kapcatch_qt.py
   if ($LASTEXITCODE -ne 0) {throw 'desktop build failed'}
   Copy-Item -LiteralPath (Join-Path (Get-Location) 'dist\Kapcatch.exe') -Destination (Join-Path $target 'Kapcatch.exe') -Force
 } finally { Pop-Location }
