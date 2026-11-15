@@ -79,6 +79,33 @@ class VersionedBuildTests(unittest.TestCase):
         self.assertIn("CurStepChanged", iss)
         self.assertIn("Kapcatch dosya doğrulaması", iss)
 
+    def test_packpilot_metadata_is_embedded_before_exe_creation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            GEN.write_resources("2.3.4", output,
+                                publisher="mburakharput",
+                                product_name="Kapcatch",
+                                file_description="Medya İndirme Merkezi")
+            text = (output / "windows-version.txt").read_text()
+            metadata = json.loads((output / "build-info.json").read_text())
+            self.assertIn("StringStruct('CompanyName', 'mburakharput')", text)
+            self.assertIn("Medya İndirme Merkezi", text)
+            self.assertEqual(metadata["publisher"], "mburakharput")
+
+    def test_invalid_metadata_is_rejected_without_writing_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "missing"
+            with self.assertRaisesRegex(ValueError, "publisher"):
+                GEN.write_resources("2.3.4", output, publisher="")
+            self.assertFalse(output.exists())
+
+    def test_custom_icon_and_branding_are_build_inputs(self):
+        script = read("installer/build-windows.ps1")
+        for field in ("Publisher", "ProductName", "FileDescription", "IconPath"):
+            self.assertIn("$" + field, script)
+        self.assertIn('"$resolvedIcon"', script)
+        self.assertLess(script.index("'--publisher'"), script.index("python -m PyInstaller"))
+
     def test_extension_and_engine_receive_build_version(self):
         extension = read("prism-extension/src/manifest.ts")
         spec = read("prism-engine/prism-motor.spec")
