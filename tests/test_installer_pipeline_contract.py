@@ -43,6 +43,7 @@ class InstallerPipelineContract(unittest.TestCase):
     def test_packpilot_public_key_and_version_are_embedded(self):
         build=read('installer/build-windows.ps1')
         setup=read('installer/Kapcatch-Windows.iss')
+        setup_build=read('installer/build-setup.ps1')
         verify=read('installer/verify-installed.ps1')
         desktop=read('desktop/kapcatch_qt.py')
         config=read('release-config.json')
@@ -58,6 +59,10 @@ class InstallerPipelineContract(unittest.TestCase):
         self.assertIn('app-version.json',build)
         self.assertIn('releaseVersion',build)
         self.assertIn('KAPCATCH_SETUP_BASENAME',setup)
+        self.assertIn('KAPCATCH_SETUP_BASENAME',setup_build)
+        self.assertIn('write-build-version.py',build)
+        self.assertIn('[Parameter(Mandatory=$true)][string]$Version',build)
+        self.assertIn("Join-Path $root 'dist'",build)
         self.assertIn('ExpectedVersion',setup)
         self.assertIn('ExpectedVersion',verify)
         launch=desktop.split('    def launch_verified_installer(self, path):',1)[1]
@@ -67,17 +72,26 @@ class InstallerPipelineContract(unittest.TestCase):
         self.assertIn('QTimer.singleShot(10000, self.check_release)',desktop)
         self.assertEqual(build.count('function Sign-KapcatchPayload'),1)
         self.assertEqual(build.count('$manifestFiles ='),1)
-        self.assertEqual(build.count('$releasePath='),1)
+        self.assertEqual(build.count('ISCC.exe'),0)
+        self.assertNotIn('Kapcatch-Windows.iss',build)
         self.assertEqual(build.count('python -m PyInstaller'),3)
 
-    def test_build_outputs_are_local_and_not_published(self):
+    def test_build_outputs_are_local_and_installer_is_separate(self):
         build=read('installer/build-windows.ps1')
-        self.assertIn('git',build.lower())
-        self.assertIn('archive --format=zip',build)
-        self.assertIn('SHA256SUMS.txt',build)
-        self.assertIn('RELEASE-INFO.json',build)
-        self.assertNotIn('gh release create',build)
-        self.assertNotIn('git push',build)
+        installer=read('installer/build-setup.ps1')
+        iss=read('installer/Kapcatch-Windows.iss')
+        self.assertIn("Join-Path $root 'dist'",build)
+        self.assertIn("Kapcatch.exe",build)
+        self.assertIn("kapcatch-component-manifest.json",build)
+        self.assertNotIn("ISCC.exe",build)
+        self.assertNotIn("SHA256SUMS.txt",build)
+        self.assertIn("ISCC.exe",installer)
+        self.assertIn("SHA256SUMS.txt",installer)
+        self.assertIn("upgrade-guard.ps1",iss)
+        self.assertIn("upgrade-rollback.ps1",iss)
+        self.assertIn("verify-installed.ps1",iss)
+        self.assertNotIn("gh release create",installer)
+        self.assertNotIn("git push",installer)
 
 if __name__=='__main__':
     unittest.main()
