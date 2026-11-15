@@ -51,7 +51,7 @@ class VersionedBuildTests(unittest.TestCase):
 
     def test_build_requires_version_and_never_builds_setup(self):
         build = read("installer/build-windows.ps1")
-        self.assertIn("[Parameter(Mandatory=$true)][string]$Version", build)
+        self.assertIn("[string]$Version = ''", build)
         self.assertLess(build.index("Invalid or missing -Version"),
                         build.index("verify-source.ps1"))
         self.assertIn("write-build-version.py", build)
