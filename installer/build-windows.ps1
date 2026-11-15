@@ -1,36 +1,50 @@
-﻿# Build from editable source on Windows 10/11. No publication or registration.
+# Kapcatch: build application binaries only. Setup is handled by build-setup.ps1.
 param(
+    [Parameter(Mandatory=$true)][string]$Version,
     [switch]$UseInstalledDependencies,
     [switch]$AllowUnsignedLocalBuild,
-    [string]$RuntimeManifestPath = '',
     [string]$SignReleaseThumbprint = ''
 )
+if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc[1-9][0-9]*)?$') {
+  throw 'Invalid or missing -Version; expected MAJOR.MINOR.PATCH[-rcN]'
+}
+foreach ($part in (($Version -replace '-rc','.') -split '\.')) {
+  if ([int64]::Parse($part) -gt 65535) { throw 'Windows version fields must be <= 65535' }
+}
 if ($SignReleaseThumbprint -and $SignReleaseThumbprint -notmatch '^[A-Fa-f0-9]{40}$') {
-    throw 'Signing certificate thumbprint must be 40 hexadecimal characters'
+  throw 'Signing certificate thumbprint must be 40 hexadecimal characters'
 }
 $signTool = $null
 if ($SignReleaseThumbprint) {
-    $signTool = Get-Command signtool.exe -ErrorAction SilentlyContinue
-    if (!$signTool) { throw 'Windows SDK signtool.exe is required for release signing' }
-    $certificate = Get-ChildItem Cert:\CurrentUser\My | Where-Object {
-        $_.Thumbprint -eq $SignReleaseThumbprint -and $_.HasPrivateKey
-    } | Select-Object -First 1
-    if (!$certificate) { throw 'Code signing certificate/private key unavailable' }
+  $signTool = Get-Command signtool.exe -ErrorAction SilentlyContinue
+  if (!$signTool) { throw 'Windows SDK signtool.exe is required for code signing' }
+  $certificate = Get-ChildItem Cert:\CurrentUser\My | Where-Object {
+    $_.Thumbprint -eq $SignReleaseThumbprint -and $_.HasPrivateKey
+  } | Select-Object -First 1
+  if (!$certificate) { throw 'Code signing certificate/private key unavailable' }
 }
 function Sign-KapcatchPayload([string]$File) {
-    if (!$SignReleaseThumbprint) { return }
-    & $signTool.Source sign /sha1 $SignReleaseThumbprint /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $File
-    if ($LASTEXITCODE -ne 0) { throw "Signing failed: $File" }
-    $result = Get-AuthenticodeSignature -LiteralPath $File
-    if ($result.Status -ne 'Valid' -or $result.SignerCertificate.Thumbprint -ne $SignReleaseThumbprint) {
-        throw "Authenticode validation failed: $File"
-    }
+  if (!$SignReleaseThumbprint) { return }
+  & $signTool.Source sign /sha1 $SignReleaseThumbprint /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $File
+  if ($LASTEXITCODE -ne 0) { throw "Signing failed: $File" }
+  $result = Get-AuthenticodeSignature -LiteralPath $File
+  if ($result.Status -ne 'Valid' -or $result.SignerCertificate.Thumbprint -ne $SignReleaseThumbprint) {
+    throw "Authenticode validation failed: $File"
+  }
 }
+
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $engine = Join-Path $root 'prism-engine'
 $ext = Join-Path $root 'prism-extension'
-$target = Join-Path $root 'build-windows'
+$target = Join-Path $root 'dist'
+$metadataDir = Join-Path $root 'build-metadata'
+$versionParts = $Version -split '[-.]'
+# Mandatory -Version must fail BEFORE dependencies, tests or any output change.
+python (Join-Path $root 'installer\write-build-version.py') --version $Version --output $metadataDir
+if ($LASTEXITCODE -ne 0) { throw 'Invalid -Version; build cancelled before dependency installation' }
+$env:KAPCATCH_BUILD_VERSION = $Version
+$env:KAPCATCH_WINDOWS_VERSION_FILE = Join-Path $metadataDir 'windows-version.txt'
 # Fail before packaging if the complete local source regression is broken.
 # No cloud runner or GitHub Actions is required.
 $checkArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
@@ -39,7 +53,7 @@ if (!$UseInstalledDependencies) { $checkArgs += '-InstallDependencies' }
 & powershell.exe @checkArgs
 if ($LASTEXITCODE -ne 0) { throw 'Local source verification failed; Windows package aborted' }
 New-Item -ItemType Directory -Force -Path $target | Out-Null
-foreach ($name in @('extension','motor')) {
+foreach ($name in @('extension','_internal','licenses')) {
  $item=Join-Path $target $name
  if(Test-Path -LiteralPath $item) {
   $resolved=(Resolve-Path -LiteralPath $item).Path
@@ -74,58 +88,39 @@ try {
     throw 'Bundled curl_cffi is missing'
   }
   Write-Host "Bundled yt-dlp: $bundledVersion"
-  Copy-Item (Join-Path $engine 'dist\prism-motor') (Join-Path $target 'motor') -Recurse -Force
+  Copy-Item -Path (Join-Path $engine 'dist\prism-motor\*') -Destination $target -Recurse -Force
 } finally { Pop-Location }
 Push-Location (Join-Path $root 'native-messaging')
 try {
-  python -m PyInstaller --noconfirm --clean --onefile --hidden-import video_tools --hidden-import social_video_tools --add-data "..\protocol\bridge-contract.json;protocol" --name prism-native-host --version-file ..\branding\windows-version.txt native_host.py
+  python -m PyInstaller --noconfirm --clean --onefile --hidden-import video_tools --hidden-import social_video_tools --add-data "..\protocol\bridge-contract.json;protocol" --name prism-native-host --version-file "$env:KAPCATCH_WINDOWS_VERSION_FILE" native_host.py
   if ($LASTEXITCODE -ne 0) { throw 'native host build failed' }
-  Copy-Item (Join-Path (Get-Location) 'dist\prism-native-host.exe') (Join-Path $target 'motor\prism-native-host.exe') -Force
+  Copy-Item (Join-Path (Get-Location) 'dist\prism-native-host.exe') (Join-Path $target 'prism-native-host.exe') -Force
 } finally { Pop-Location }
 foreach ($tool in @('ffmpeg','ffprobe','deno')) {
  $command=Get-Command $tool -ErrorAction Stop
  $file=Get-Item -LiteralPath $command.Source
  $path=if($file.LinkTarget){$file.LinkTarget}else{$file.FullName}
- Copy-Item -LiteralPath $path -Destination (Join-Path $target "motor\$tool.exe") -Force
+ Copy-Item -LiteralPath $path -Destination (Join-Path $target "$tool.exe") -Force
 }
-# Embed PackPilot's public Ed25519 verification key; NEVER include release.key.
-# The public key may initially be blank for local unsigned RC source tests.
-$signerDir = Join-Path $target 'signing-metadata'
-New-Item -ItemType Directory -Path $signerDir -Force | Out-Null
-$releaseMetadata = Get-Content -LiteralPath (Join-Path $root 'RELEASE-INFO.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+# Only PackPilot's PUBLIC Ed25519 key is embedded, never its private key.
 $pilotConfig = Get-Content -LiteralPath (Join-Path $root 'release-config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-if ([string]$releaseMetadata.version -notmatch '^\d+\.\d+\.\d+(-rc\d+)?$') {
-    throw 'RELEASE-INFO.json has an invalid version'
+if ([string]$pilotConfig.signing_public_key -and [string]$pilotConfig.signing_public_key -notmatch '^[0-9A-Fa-f]{64}$') {
+  throw 'PackPilot Ed25519 signing_public_key must be 64 hex characters'
 }
-if ([string]$pilotConfig.version -ne [string]$releaseMetadata.version) {
-    throw 'PackPilot release-config.json version does not match RELEASE-INFO.json'
+if (![string]$pilotConfig.signing_public_key -and !$AllowUnsignedLocalBuild) {
+  throw 'PackPilot Ed25519 açık anahtarı tanımlı değil. Önce release-config.json signing_public_key alanını gerçek PackPilot açık anahtarıyla eşleştirin. Yalnız yerel imzasız deneme için -AllowUnsignedLocalBuild kullanın.'
 }
-if ([string]$pilotConfig.signing_public_key -and
-    [string]$pilotConfig.signing_public_key -notmatch '^[0-9A-Fa-f]{64}$') {
-    throw 'PackPilot Ed25519 signing_public_key must be 64 hex characters'
-}
-if (-not [string]$pilotConfig.signing_public_key -and -not $AllowUnsignedLocalBuild) {
-    throw 'PackPilot Ed25519 açık anahtarı tanımlı değil. Önce release-config.json signing_public_key alanını gerçek PackPilot açık anahtarıyla eşleştirin. Yalnız yerel imzasız deneme için -AllowUnsignedLocalBuild kullanın.'
-}
-if ([string]$pilotConfig.repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or
-    [string]$pilotConfig.asset_prefix -ne 'Kapcatch' -or
-    [string]$pilotConfig.tag_prefix -ne 'Kapcatch-v') {
-    throw 'PackPilot release channel configuration is invalid'
-}
+$signerDir = $metadataDir
 $channelPath = Join-Path $signerDir 'update-channel.json'
 @{repository=[string]$pilotConfig.repository;
   asset_prefix=[string]$pilotConfig.asset_prefix;
   tag_prefix=[string]$pilotConfig.tag_prefix;
   signing_public_key=[string]$pilotConfig.signing_public_key} |
     ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $channelPath -Encoding UTF8
-$releaseVersion=[string]$releaseMetadata.version
-$setupBase='Kapcatch-Setup-' + ($releaseVersion -replace '-rc([0-9]+)$','-RC$1')
-$sourceBase='Kapcatch-' + ($releaseVersion -replace '-rc([0-9]+)$','-RC$1') + '-Source.zip'
-$versionPath = Join-Path $signerDir 'app-version.json'
-@{version=$releaseVersion} | ConvertTo-Json -Depth 2 |
-    Set-Content -LiteralPath $versionPath -Encoding UTF8
+$releaseVersion = $Version
+$versionPath = Join-Path $metadataDir 'app-version.json'
 foreach ($exe in @('prism-motor.exe','prism-native-host.exe')) {
-    Sign-KapcatchPayload (Join-Path $target "motor\$exe")
+    Sign-KapcatchPayload (Join-Path $target "$exe")
 }
 # Modern PySide6 desktop, shipped alongside the existing motor.
 if (!$UseInstalledDependencies) {
@@ -136,21 +131,20 @@ python -c "import PySide6"
 if ($LASTEXITCODE -ne 0) { throw 'PySide6 is missing; rerun without -UseInstalledDependencies' }
 Push-Location (Join-Path $root 'desktop')
 try {
-  python -m PyInstaller --noconfirm --clean --onefile --windowed --name Kapcatch --version-file ..\branding\windows-version.txt --icon ..\branding\kapcatch.ico --add-data "..\branding\kapcatch.png;branding" --add-data "${channelPath};." --add-data "${versionPath};." kapcatch_qt.py
+  python -m PyInstaller --noconfirm --clean --onefile --windowed --name Kapcatch --version-file "$env:KAPCATCH_WINDOWS_VERSION_FILE" --icon ..\branding\kapcatch.ico --add-data "..\branding\kapcatch.png;branding" --add-data "${channelPath};." --add-data "${versionPath};." kapcatch_qt.py
   if ($LASTEXITCODE -ne 0) {throw 'desktop build failed'}
-  New-Item -ItemType Directory -Force -Path (Join-Path $target 'desktop') | Out-Null
-  Copy-Item -LiteralPath (Join-Path (Get-Location) 'dist\Kapcatch.exe') -Destination (Join-Path $target 'desktop\Kapcatch.exe') -Force
+  Copy-Item -LiteralPath (Join-Path (Get-Location) 'dist\Kapcatch.exe') -Destination (Join-Path $target 'Kapcatch.exe') -Force
 } finally { Pop-Location }
-Sign-KapcatchPayload (Join-Path $target 'desktop\Kapcatch.exe')
+Sign-KapcatchPayload (Join-Path $target 'Kapcatch.exe')
 # Record component hashes after all payloads exist; the desktop doctor uses
 # these for local installation consistency checks (not code-signature trust).
 $manifestFiles = [ordered]@{
   'Kapcatch.exe' = (Join-Path $target 'desktop\Kapcatch.exe')
-  'prism-motor.exe' = (Join-Path $target 'motor\prism-motor.exe')
-  'prism-native-host.exe' = (Join-Path $target 'motor\prism-native-host.exe')
-  'ffmpeg.exe' = (Join-Path $target 'motor\ffmpeg.exe')
-  'ffprobe.exe' = (Join-Path $target 'motor\ffprobe.exe')
-  'deno.exe' = (Join-Path $target 'motor\deno.exe')
+  'prism-motor.exe' = (Join-Path $target 'prism-motor.exe')
+  'prism-native-host.exe' = (Join-Path $target 'prism-native-host.exe')
+  'ffmpeg.exe' = (Join-Path $target 'ffmpeg.exe')
+  'ffprobe.exe' = (Join-Path $target 'ffprobe.exe')
+  'deno.exe' = (Join-Path $target 'deno.exe')
   'extension/manifest.json' = (Join-Path $target 'extension\manifest.json')
 }
 $payloadHashes = [ordered]@{}
@@ -161,110 +155,13 @@ foreach ($item in $manifestFiles.GetEnumerator()) {
   $payloadHashes[$item.Key] = (Get-FileHash -LiteralPath $item.Value -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 $manifest = [ordered]@{ version=$releaseVersion; files=$payloadHashes }
-$manifestPath = Join-Path $target 'motor\kapcatch-component-manifest.json'
+$manifestPath = Join-Path $target 'kapcatch-component-manifest.json'
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding utf8
-# Apply the same acceptance rules used by PackPilot's independent build route.
-python (Join-Path $root 'installer\accept-build.py') --mode stage --stage $target --root $root
+# Copy runtime resources into the flat, directly runnable dist directory.
+Copy-Item -Path (Join-Path $root 'licenses\*') -Destination (Join-Path $target 'licenses') -Force
+# The source accepts its tracked release metadata; staged acceptance uses the
+# requested build version rather than a hard-coded release-config version.
+python (Join-Path $root 'installer\accept-build.py') --mode stage --stage $target --root $root --version $Version
 if ($LASTEXITCODE -ne 0) { throw 'Shared Kapcatch/PackPilot stage acceptance failed' }
-# PackPilot-supplied pinned metadata. Online packaging must never infer SHA from the download.
-if ($RuntimeManifestPath) {
-  $runtimeConfig = [IO.Path]::GetFullPath($RuntimeManifestPath)
-  if (!(Test-Path -LiteralPath $runtimeConfig -PathType Leaf)) { throw 'PackPilot runtime asset manifest missing' }
-  $pinned = Get-Content -LiteralPath $runtimeConfig -Raw -Encoding UTF8 | ConvertFrom-Json
-  if ($pinned.schema -ne 1 -or !$pinned.tools) { throw 'PackPilot runtime asset manifest schema invalid' }
-  foreach ($name in @('ffmpeg','ffprobe','deno')) {
-    $record = $pinned.tools.$name
-    $binary = Join-Path $target "motor\$name.exe"
-    if (!$record -or [string]$record.binary_sha256 -notmatch '^[0-9a-fA-F]{64}$' -or
-        (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash -ne [string]$record.binary_sha256) {
-      throw "PackPilot runtime binary SHA-256 mismatch: $name"
-    }
-  }
-  Copy-Item -LiteralPath $runtimeConfig -Destination (Join-Path $target 'runtime-assets.json') -Force
-  powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'installer\resolve-runtime.ps1') -Action Scan -InstallDir (Join-Path $target 'motor') -ManifestPath (Join-Path $target 'runtime-assets.json')
-  if ($LASTEXITCODE -ne 0) { throw 'PackPilot runtime metadata rejected' }
-}
-Write-Host "Built outputs in $target" -ForegroundColor Green
-# Compile the release installer after all payload checks succeed.
-$compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-if(!$compiler) {
-  $standard = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "$env:USERPROFILE\AppData\Local\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
-  $compiler = $standard | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-} else { $compiler = $compiler.Source }
-if($compiler) {
-  $previousVersion=$env:KAPCATCH_RELEASE_VERSION
-  $previousBase=$env:KAPCATCH_SETUP_BASENAME
-  $originalInstallMode=$env:KAPCATCH_INSTALL_MODE
-  try {
-    $env:KAPCATCH_RELEASE_VERSION=$releaseVersion
-    $env:KAPCATCH_SETUP_BASENAME=$setupBase
-    $env:KAPCATCH_INSTALL_MODE='offline'
-    & $compiler (Join-Path $root 'installer\Kapcatch-Windows.iss')
-    if ($LASTEXITCODE -ne 0) {throw 'Inno Setup package build failed'}
-  } finally {
-    $env:KAPCATCH_RELEASE_VERSION=$previousVersion
-    $env:KAPCATCH_SETUP_BASENAME=$previousBase
-    $env:KAPCATCH_INSTALL_MODE=$originalInstallMode
-  }
-  Write-Host "Windows installer: $root\release\$setupBase.exe" -ForegroundColor Green
-  if ($RuntimeManifestPath) {
-    $onlineBase = $setupBase + '-Online'
-    $previousMode = $env:KAPCATCH_INSTALL_MODE
-    try {
-      $env:KAPCATCH_INSTALL_MODE = 'online'
-      $env:KAPCATCH_SETUP_BASENAME = $onlineBase
-      & $compiler (Join-Path $root 'installer\Kapcatch-Windows.iss')
-      if ($LASTEXITCODE -ne 0) { throw 'Online Inno Setup build failed' }
-    } finally {
-      $env:KAPCATCH_INSTALL_MODE = $previousMode
-      $env:KAPCATCH_SETUP_BASENAME = $previousBase
-    }
-    Write-Host "Online installer: $root\release\$onlineBase.exe" -ForegroundColor Green
-  }
-} else {
-  throw 'Inno Setup 6 not found. The release installer was not created.'
-}
-
-# Sign the final installer before calculating release SHA-256 sums.
-Sign-KapcatchPayload (Join-Path $root "release\$setupBase.exe")
-if ($RuntimeManifestPath) {
-  Sign-KapcatchPayload (Join-Path $root "release\$onlineBase.exe")
-}
-# Local deliverables only. This does not publish a GitHub release.
-$releasePath=Join-Path $root 'release'
-$setupPath=Join-Path $releasePath "$setupBase.exe"
-if (!(Test-Path -LiteralPath $setupPath -PathType Leaf)) {
-  throw 'Setup EXE was not produced; release evidence cannot be created.'
-}
-$extensionRelease=Join-Path $releasePath 'extension'
-if (Test-Path -LiteralPath $extensionRelease) {
-  Remove-Item -LiteralPath $extensionRelease -Force -Recurse
-}
-Copy-Item -LiteralPath (Join-Path $target 'extension') -Destination $extensionRelease -Recurse -Force
-$git=Get-Command git.exe -ErrorAction SilentlyContinue
-if (!$git) { throw 'Git required for complete tracked source ZIP archive.' }
-$sourceZip=Join-Path $releasePath $sourceBase
-Push-Location $root
-try {
-  & $git.Source archive --format=zip "--output=$sourceZip" HEAD
-  if ($LASTEXITCODE -ne 0) { throw 'Source archive generation failed' }
-} finally { Pop-Location }
-$artifacts=@($setupPath,$sourceZip,(Join-Path $extensionRelease 'manifest.json'))
-if ($RuntimeManifestPath) { $artifacts += (Join-Path $releasePath "$onlineBase.exe") }
-$shaEntries=@(foreach($item in $artifacts) {
-  if (!(Test-Path -LiteralPath $item -PathType Leaf)) {
-    throw "Missing release artifact: $item"
-  }
-  $hash=(Get-FileHash -LiteralPath $item -Algorithm SHA256).Hash.ToLowerInvariant()
-  $relative=$item.Substring($releasePath.Length+1).Replace('\','/')
-  "$hash  $relative"
-})
-$shaEntries | Set-Content -LiteralPath (Join-Path $releasePath 'SHA256SUMS.txt') -Encoding ASCII
-$info=Get-Content -LiteralPath (Join-Path $root 'RELEASE-INFO.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$info.status="$releaseVersion-local-build-awaiting-windows-acceptance"
-$info.installer.built=$true
-$info.installer.sha256=(Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
-$info.installer.bytes=(Get-Item -LiteralPath $setupPath).Length
-$info | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $releasePath 'RELEASE-INFO.json') -Encoding UTF8
-Write-Host "Local $releaseVersion deliverables and SHA256SUMS.txt: $releasePath" -ForegroundColor Green
-Write-Host 'Do not publish until Windows installer, rollback and browser acceptance pass.' -ForegroundColor Yellow
+Write-Host "Kapcatch $Version executable and runtime: $target" -ForegroundColor Green
+Write-Host 'Setup creation is separate: installer\build-setup.ps1' -ForegroundColor Yellow
