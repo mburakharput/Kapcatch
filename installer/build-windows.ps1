@@ -139,7 +139,7 @@ Sign-KapcatchPayload (Join-Path $target 'Kapcatch.exe')
 # Record component hashes after all payloads exist; the desktop doctor uses
 # these for local installation consistency checks (not code-signature trust).
 $manifestFiles = [ordered]@{
-  'Kapcatch.exe' = (Join-Path $target 'desktop\Kapcatch.exe')
+  'Kapcatch.exe' = (Join-Path $target 'Kapcatch.exe')
   'prism-motor.exe' = (Join-Path $target 'prism-motor.exe')
   'prism-native-host.exe' = (Join-Path $target 'prism-native-host.exe')
   'ffmpeg.exe' = (Join-Path $target 'ffmpeg.exe')
