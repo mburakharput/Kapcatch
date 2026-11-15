@@ -114,10 +114,21 @@ def check_stage(stage: Path, root: Path = ROOT, *, version: str | None = None) -
 
 def check_signed(manifest: Path, signature: Path, setup: Path, root: Path = ROOT) -> dict:
     """Independent verification of a PackPilot-signed final installer."""
-    check_source(root, require_public_key=True)
+    trusted = check_source(root, require_public_key=True)
+    build_config = root / "dist/release-config.json"
+    config_path = root / "release-config.json"
+    if build_config.is_file():
+        generated = _load_json(build_config)
+        # Never accept a substituted key or repository from an untrusted build directory.
+        for name in ("repository", "asset_prefix", "tag_prefix", "signing_public_key"):
+            if generated.get(name) != trusted.get(name):
+                raise ValueError(f"Build metadata trust mismatch: {name}")
+        if not isinstance(generated.get("version"), str) or not VERSION_PATTERN.fullmatch(generated["version"]):
+            raise ValueError("Invalid built release version")
+        config_path = build_config
     sys.path.insert(0, str(root / "installer"))
     from verify_packpilot_release import verify
-    return verify(manifest, signature, setup, root / "release-config.json")
+    return verify(manifest, signature, setup, config_path)
 
 
 def main(argv: list[str] | None = None) -> int:
