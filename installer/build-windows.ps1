@@ -110,6 +110,11 @@ if ([string]$pilotConfig.signing_public_key -and [string]$pilotConfig.signing_pu
 if (![string]$pilotConfig.signing_public_key -and !$AllowUnsignedLocalBuild) {
   throw 'PackPilot Ed25519 açık anahtarı tanımlı değil. Önce release-config.json signing_public_key alanını gerçek PackPilot açık anahtarıyla eşleştirin. Yalnız yerel imzasız deneme için -AllowUnsignedLocalBuild kullanın.'
 }
+# PackPilot consumes the build-specific metadata, not the tracked default version.
+$buildRelease = $pilotConfig | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+$buildRelease.version = $Version
+$buildRelease | ConvertTo-Json -Depth 8 |
+  Set-Content -LiteralPath (Join-Path $target 'release-config.json') -Encoding UTF8
 $signerDir = $metadataDir
 $channelPath = Join-Path $signerDir 'update-channel.json'
 @{repository=[string]$pilotConfig.repository;
