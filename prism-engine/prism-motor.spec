@@ -1,4 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
 from PyInstaller.utils.hooks import collect_all, collect_delvewheel_libs_directory
 
 datas = []
@@ -38,7 +39,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name='prism-motor',
-    version='../branding/windows-version.txt',
+    version=os.environ.get('KAPCATCH_WINDOWS_VERSION_FILE', '../branding/windows-version.txt'),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
