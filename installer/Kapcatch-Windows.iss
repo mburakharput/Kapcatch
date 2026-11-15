@@ -54,6 +54,7 @@ Source: "upgrade-guard.ps1"; Flags: dontcopy
 Source: "verify-installed.ps1"; Flags: dontcopy
 Source: "upgrade-rollback.ps1"; Flags: dontcopy
 #if ThinRuntime
+Source: "resolve-runtime.ps1"; Flags: dontcopy
 Source: "..\dist\runtime-assets.json"; Flags: dontcopy
 Source: "..\dist\*"; DestDir: "{app}"; Excludes: "ffmpeg.exe,ffprobe.exe,deno.exe,runtime-assets.json"; Flags: recursesubdirs createallsubdirs ignoreversion
 #else
