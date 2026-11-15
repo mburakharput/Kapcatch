@@ -1,7 +1,7 @@
 # Kapcatch / PackPilot dual-build acceptance
 
 Kapcatch is the application. PackPilot is the independent build, signing and publishing tool.
-PackPilot may compile sources directly OR invoke Kapcatch's installer/build-windows.ps1.
+PackPilot may compile sources directly OR invoke Kapcatch's installer/build-windows.ps1 -Version VERSION. This script produces runnable dist only; Setup is a separate build-setup.ps1 step.
 Both paths use the same read-only acceptance gate:
 
 ```powershell
@@ -9,18 +9,17 @@ python installer/accept-build.py --mode source
 python -m unittest discover -s tests -p test_dual_build_acceptance.py -v
 ```
 
-After either build route, stage the components under the following expected paths
-(or put the three application executables at the stage root):
-- desktop/Kapcatch.exe
-- motor/prism-motor.exe
-- motor/prism-native-host.exe
-- motor/ffmpeg.exe, motor/ffprobe.exe, motor/deno.exe
+After either build route, stage the components under dist/ using the flat layout:
+- Kapcatch.exe
+- prism-motor.exe
+- prism-native-host.exe
+- ffmpeg.exe, ffprobe.exe, deno.exe
 - extension/manifest.json
 
 Then run:
 
 ```powershell
-python installer/accept-build.py --mode stage --stage .\build-windows
+python installer/accept-build.py --mode stage --stage .\dist --version 0.4.0-rc1
 ```
 
 The stage gate compares the release version, extension name/version, required files,
@@ -48,3 +47,12 @@ Windows installed-app test, upgrade/rollback test or browser/native-host smoke t
 
 **Release decision:** source tests + stage acceptance + signed acceptance +
 PackPilot's installed-app/rollback and real-browser checks must all pass.
+
+## Separate build invocation
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -Version 0.4.0-rc1 -AllowUnsignedLocalBuild
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-setup.ps1 -Version 0.4.0-rc1 -Mode offline
+```
+
+Never use -AllowUnsignedLocalBuild for a signed production release. PackPilot supplies and retains application-specific Ed25519 signing keys. Optional authenticated RuntimeManifestPath belongs to build-setup.ps1; never to the binary compiler. The app version is generated into embedded app-version.json, Windows EXE resources, extension manifest and dist/release-config.json. Inno Setup must not compile from the application build script.
