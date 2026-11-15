@@ -1,6 +1,6 @@
 # Kapcatch: build application binaries only. Setup is handled by build-setup.ps1.
 param(
-    [Parameter(Mandatory=$true)][string]$Version,
+    [string]$Version = '',
     [switch]$UseInstalledDependencies,
     [switch]$AllowUnsignedLocalBuild,
     [string]$SignReleaseThumbprint = ''
