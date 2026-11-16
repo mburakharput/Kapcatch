@@ -1,7 +1,7 @@
 @echo off
 setlocal
 chcp 65001 >nul
-title Kapcatch 0.4 - Baslat
+title Kapcatch - Baslat
 
 rem Always run relative to this .bat file, even when launched by double-click.
 cd /d "%~dp0"
@@ -20,7 +20,7 @@ if not exist "installer\test-windows.ps1" (
 
 echo.
 echo ===============================================
-echo   Kapcatch 0.4 - Windows kaynak modu
+echo   Kapcatch - Windows kaynak modu
 echo ===============================================
 echo.
 
