@@ -1,17 +1,25 @@
-# Kapcatch 0.3.0 doğrulama raporu
+# Kapcatch — Kaynak doğrulama ve kabul durumu
 
-0.3.0, güncel eklenti ve motor kaynaklarının temiz bir dağıtımda birleştirilmesidir.
+**Tarih:** 16 Kasım 2026
 
-Bu sürümde eklentinin TypeScript denetimi, üretim derlemesi ve 84 birim testi geçti. Temiz kaynak klasöründeki native host, ZIP arşivi ve dağıtım kontrollerinin 15 testi ile 5 alt testi geçti. Motorun komut, bayt ilerlemesi ve X biçim ayrıştırması için 6 hedefli testi geçti.
+## Doğrulananlar
 
-Motorun hedefli testleri bu oturumun yerel ağ kısıtlaması nedeniyle ağ kullanmayan bir asyncio test döngüsünde çalıştırıldı. Bu uyarlama dağıtılan kaynak koduna eklenmedi.
+Kullanıcının Windows kaynak klasöründe `installer/verify-source.ps1` başarıyla tamamlandı. Sağlanan çalıştırma çıktısında **11 Vitest dosyası, 93 test başarılı** ve `vite build` üretim derlemesi başarılı. Daha önceki güncellemelerden sonra kaynak doğrulamada karşılaşılan test sözleşmesi, Python Unicode açıklaması ve eksik npm bağımlılık kontrolü sorunları giderildi.
 
-Masaüstü arayüzündeki ekranların açılması ve görev API'sindeki bayt alanlarının aktarılması doğrulandı. Üç EXE'nin Windows dosya özellikleri 0.3.0 sürümünü bildiriyor. Paketli yt-dlp sürümünün sistemde kullanılan 2026.10.26 ile eşleşmesi, curl-cffi hedeflerinin ve gallery-dl girişinin bulunması kontrol edildi.
+Bu belge bütün geçmiş sürüm test sayılarını birbirine eklemez. `Kapcatch source verified; no Windows EXE has been built.` satırı kaynak kapısının başarı durumunu belirtir; EXE/Setup için kanıt değildir.
 
-Önceki sürüm kontrollerinde paketlenmiş motor/native host ile X, Pinterest, Dailymotion ve TikTok biçim sorguları başarılıydı. Bu temizleme sürümünde bu sitelerde yeniden canlı indirme başlatılmadı. Canlı Edge oturumunda son görsel kabul testi ve kurucunun kullanıcı profiline kurulması yapılmadı.
+## Henüz doğrulanmayanlar
 
-Motor testleri arasında eski HTTPX arayüzünü veya elle başlatılmış motoru bekleyen dosyalar korunur. Bunlar bu sürümün geçen test sayısına dahil değildir. Önceki kapsamlı koşuda eski HTTPX istemcisi ve kimlik doğrulama varsayımları nedeniyle hatalar vermişlerdi.
+- Son kaynak değişikliklerinden **sonra** tüm regresyonların yeniden çalıştırılması
+- Windows EXE üretimi, EXE içinde `-Version` ve simge/sürüm kaynaklarının incelenmesi
+- PackPilot ile Setup oluşturma, imzalama, kaynak bütünlüğü ve GitHub taslak/yayın akışı
+- Gerçek Chrome/Edge Native Messaging eşleştirme ve canlı platform indirmeleri
+- Aktif indirme sırasında yükseltme engeli, başarısız kurulumdan geri alma, veri koruma ve sağlık kontrolü
 
-Kaynak tesliminden eski kurucular, bağımlılık klasörleri, derleme çıktıları, geçici profiller, erişim anahtarları, görev geçmişi, önbellekler ve eski kurulum belgeleri çıkarıldı. Dosya yapısı ve SHA-256 kontrolü paketleme sonunda doğrulanır.
+## Çalıştırma
 
-Paketleme sonunda 0.3.0 motoruyla Unicode adlı yerel MP4 aktarımı ve dosya içeriği doğrulandı. Paketli native host protokolü 4 olarak doğrulandı.
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\verify-source.ps1
+```
+
+EXE ve kurulum testlerinde PackPilot'ın kendi kayıtları esastır. Geçmeyen bir kabul adımı önce kaynağında düzeltilmeli; sırf yeşile dönmesi için test devre dışı bırakılmamalıdır.
