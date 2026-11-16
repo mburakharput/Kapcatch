@@ -58,19 +58,16 @@ closed if the pinned binary SHA does not match the staged executable. ZIP extrac
 selects only the pinned entry. Setup uses these hashes again and fails closed on
 download or binary verification failure.
 
-The application is built separately. PackPilot can invoke either build step:
+The application is built separately. PackPilot invokes Kapcatch's binary compilation only:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -Version 0.4.0-rc1 -AllowUnsignedLocalBuild
-powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-setup.ps1 -Version 0.4.0-rc1 -Mode both -RuntimeManifestPath C:\secure\runtime-assets.json
+# PackPilot packages dist/ into offline and optionally online setup variants.
 ```
 
-The first command creates a runnable dist directory without Setup. The second
-creates both full and online Inno Setup installers using the *already built*
-versioned dist. Omit -RuntimeManifestPath and use -Mode offline to build only the
-full installer. -AllowUnsignedLocalBuild is strictly for local unsigned smoke
+Kapcatch creates a runnable dist directory without Setup. PackPilot creates full and online installers using the validated dist and its own installer settings. -AllowUnsignedLocalBuild is strictly for local unsigned smoke
 tests; PackPilot must inject the real public key and sign its release manifest
-for production. Never recompile in the Setup stage.
+for production. Never recompile in PackPilot's Setup stage.
 
 **Install acceptance:** internet available, offline, connection dropped,
 bad archive digest, bad executable digest, user declining downloads,
