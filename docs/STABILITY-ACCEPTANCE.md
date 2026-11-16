@@ -1,82 +1,32 @@
-# Kapcatch 0.4.0 RC1 — Kararlılık kabul notları
+# Kapcatch — Kararlılık ve Windows kabul kontrolü
 
-**Durum:** Kaynak düzeltmeleri geliştirme dalına kaydedildi; Windows üzerinde
-yeni tam kaynak regresyonu, gerçek Chrome/Edge, Inno Setup ve geri dönüş kabulü
-**henüz çalıştırılmadı**. Bu metin testlerin başarılı geçtiği iddiası değildir.
+Bu sayfa **kaynak testleriyle** gerçek Windows kurulum kabulünün farklı olduğunu açıkça ayırır. Geçmiş geliştirme dalına ait eski sonuçlar, güncel derlemenin onayı sayılmaz.
 
-## Geliştirme ve geri dönüş
-
-- Geliştirme: `feature/kapcatch-04-integrated-media`
-- Kod değişiklikleri öncesi yedek:
-  `backup/kapcatch-0.4.0-rc1-before-stability-20261112`
-- `main` korunur; GitHub Actions ve otomatik GitHub yayınlama kullanılmaz.
-- Mevcut `prism-engine/`, `prism-extension/`, `desktop/` yolları
-  iç içe bağımlılıklar ve kurulum kaynakları nedeniyle yerinde bırakılmıştır;
-  geriye uyumsuz toplu klasör taşıma yapılmadı.
-
-## Önce Windows kaynak doğrulaması
-
-PowerShell'i mevcut Kapcatch kaynak klasöründe aç:
+## Kaynak doğrulaması
 
 ```powershell
-git pull --ff-only
 powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\verify-source.ps1
 ```
 
-Bunun içerisinde Python syntax, ayrı regresyon testleri, HTTP localhost
-bütünlük ve devam ettirme testleri, Native Messaging sözleşmesi,
-PySide6 offscreen görünüm, TypeScript typecheck, Vitest ve eklenti
-derleme kontrolü vardır. **Başlat.bat /test** mevcut yerel kaynak akışı
-için kullanılabilir. Bir test düşerse sonraki basamağa geçme.
+Kullanıcının 16 Kasım 2026 tarihli çalıştırmasında kaynak doğrulaması başarılı; 11 eklenti test dosyası/93 eklenti testi ve Vite üretim derlemesi geçti. Sonrasındaki isim ve belge temizliği için genel regresyonlar henüz yeniden çalıştırılmadı.
 
-## Windows canlı kabul (kullanıcı onaylı)
-
-1. Kaynak motoru aç: `Başlat.bat`. Sistem görevlerini ve indirme geçmişini
-   kontrol et. `800×600`, `1024×768`, `1280×850`, `1920×1080`
-   boyutlarında açık/koyu tema, gezinme ve kaydırmayı kontrol et.
-2. API, kullanıcı onayı olmadan indirme başlatmamalı. Deneme sırasında
-   popup/sekme kapatıldığında kaynak motor işi sürdürmeli.
-3. Genel HTTP dosyasında Range / no-Range / ağ kopması / devam / durdurma
-   / SHA-256 bozma testlerini kontrollü bir kaynaktan gerçekleştir.
-   **Yeniden kuyruğa alma, kaldığı bayttan devam etti anlamına gelmez.**
-4. MP4 ve MP3 format analizini doğrula; seçilmeyen çözünürlük ve
-   bit hızı konusunda sessiz kalite düşüşü olmamalı.
-5. Güncel Native Host v7 ile hem kaynak hem indirilmiş sosyal medya
-   videosundan GIF, MP4 kesme ve PNG dene; sayfa ekran görüntüsü
-   ayrı tarayıcı işlevi olduğundan tek başına kanıt değildir.
-6. Tarayıcı kimliklerini Chrome ve Edge'de ayrı ayrı eşleştir.
-
-## Paket ve geri alma (yalnızca kaynak testleri geçerse)
+## Sürüm girilerek EXE hazırlığı
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -UseInstalledDependencies
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -Version "0.4.0-rc1" -AllowUnsignedLocalBuild
 ```
 
-Bu komut Windows üzerinde EXE ve Inno Setup 6 gerektirir. Başarılı olursa
-yerel `release/` klasöründe Setup, `extension/`, kaynak ZIP,
-`SHA256SUMS.txt` ve derleme sürüm bilgisi beklenir. GitHub release
-yayınlamaz.
+Bu işlem `dist/` altında çalıştırılabilir dosyaları hazırlar; **Inno Setup veya başka kurucu çağırmaz**, `SHA256SUMS.txt` dağıtım dosyasını üretmez. Kaynak içi `kapcatch-component-manifest.json` bileşenlerin SHA-256 bütünlüğü içindir. Nihai sürüm ve imza PackPilot tarafından yönetilir.
 
-Kurulum kabulünde şu senaryolar **elle doğrulanmalıdır**:
-- Eski sürümde aktif indirme varken yükseltme **engellenir**.
-- Aktif indirme yokken çalışan motor kilitli DLL bırakmadan kapanır.
-- Paket SHA-256 doğrulaması ve izole sağlık profiliyle motor açılışı
-  başarılıysa yükseltme tamamlanır.
-- Hatalı/eksik paket veya health başarısızlığında yedek geri yüklenir.
-- Gerçek `tasks.json`, `engine-token`, kayıt klasörü ve tercihler
-  korunur; sağlık testi geçici profil kullanır.
-- Yedekleme/geri alma başarısızsa kurulum otomatik başarı diye sunulmaz.
+## PackPilot ile canlı kabul (ayrıca yapılmalı)
 
-## Doğrulama tablosu
+1. PackPilot'tan `-Version`, yayıncı, ürün adı, açıklama ve simge derleme öncesinde verilir; üç EXE'nin sürüm bilgileri ve masaüstü sürüm gösterimi doğrulanır.
+2. Derlenen eklenti manifestindeki sürümün talep edilen sürümle tutarlı olduğu doğrulanır.
+3. PackPilot kurucusuyla ilk kurulum, mevcut kurulumun üzerine yükseltme ve başarısız kurulumdan geri alma çalıştırılır.
+4. Etkin indirme varken güncelleme engellenmeli; görev geçmişi, API token'ı ve kullanıcı dizinleri korunmalıdır.
+5. SHA-256 doğrulaması ve izole motor `/api/health` testi geçmeden kurulum başarılı sayılmamalıdır.
+6. Chrome/Edge eklenti kimliği, Native Messaging kayıtları, motor bağlantısı ve kullanıcı onaylı indirme akışı gerçek Windows üzerinde sınanmalıdır.
+7. Ed25519 manifest imzası; yanlış anahtar, değiştirilmiş Setup, hatalı sürüm/isim/etiket için olumsuz testlerden geçmelidir.
+8. Draft yayın ve nihai yayın yalnızca PackPilot'ın açık onay akışıyla yapılır.
 
-| İnceleme | Sonuç |
-| --- | --- |
-| GitHub kaynak değişiklikleri | Kaydedildi |
-| Windows tam regresyon | **Çalıştırılmadı (bu değişikliklerden sonra)** |
-| Tarayıcı canlı indirme | **Çalıştırılmadı** |
-| Windows EXE / Setup | **Oluşturulmadı** |
-| Gerçek rollback / DLL kilidi denemesi | **Çalıştırılmadı** |
-| Yeni GitHub sürümü | **Yayınlanmadı** |
-
-**Yayın kapısı:** Gerçek kurulum + Chrome/Edge + motor devam ettirme testleri
-geçmeden RC1 `stable` yapılmamalıdır.
+**Durum:** Son kaynak testleri geçmiştir; bu kontrol listesindeki gerçek Windows EXE/Setup/rollback ve canlı tarayıcı kabulü henüz doğrulanmış değildir. Doğrulanmayan aşamalar “geçti” olarak yazılmamalıdır.
