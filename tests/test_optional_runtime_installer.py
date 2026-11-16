@@ -1,7 +1,6 @@
 """Offline, no-download regression contract for full and thin installer variants."""
 from pathlib import Path
 import json
-import re
 import shutil
 import subprocess
 import tempfile
@@ -18,8 +17,24 @@ class OptionalRuntimeInstallerContract(unittest.TestCase):
     def test_default_full_installer_keeps_local_dependencies(self):
         iss = read("installer/Kapcatch-Windows.iss")
         self.assertIn('GetEnv("KAPCATCH_INSTALL_MODE") == "online"', iss)
-        # Check the payload semantics, not a literal Excludes string.
-        file_rows = re.findall(r'^Source: "\\.\\.\\\\dist\\\\\\*".*
+        # Check effective payload membership rather than the order of Excludes.
+        rows = [line for line in iss.splitlines()
+                if line.startswith('Source: "..\\\\dist\\\\*";')]
+        self.assertEqual(len(rows), 2)
+        online, offline = rows
+
+        def excluded(line):
+            if 'Excludes: "' not in line:
+                return set()
+            return {part.strip().lower() for part in
+                    line.split('Excludes: "', 1)[1].split('"', 1)[0].split(',')}
+
+        runtime = {"ffmpeg.exe", "ffprobe.exe", "deno.exe"}
+        self.assertTrue(runtime.issubset(excluded(online)))
+        self.assertTrue(runtime.isdisjoint(excluded(offline)))
+        self.assertIn("runtime-assets.json", excluded(online))
+        self.assertIn("runtime-assets.json", excluded(offline))
+        self.assertIn('Source: "..\\\\dist\\\\runtime-assets.json"; Flags: dontcopy', iss)
 
     def test_online_setup_never_runs_without_pinned_manifest(self):
         iss = read("installer/Kapcatch-Windows.iss")
