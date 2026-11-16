@@ -196,7 +196,7 @@ def _valid_setup_name(name: str, prefix: str | None = None) -> bool:
     """
     if not isinstance(name, str) or not 5 <= len(name) <= 180:
         return False
-    if ".." in name or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\\.exe", name, re.I):
+    if ".." in name or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.exe", name, re.I):
         return False
     stem = name[:-4].split(".", 1)[0].upper()
     # Windows device names are not usable as regular files even with .exe.
