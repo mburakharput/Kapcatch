@@ -72,10 +72,10 @@ Aktif indirme sürüyorsa pencere kapatıldığında test motoru arka planda kor
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -Version 0.4.0-rc1 -AllowUnsignedLocalBuild
-powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-setup.ps1 -Version 0.4.0-rc1 -Mode offline
+# Setup paketleme, Ed25519 imzalama ve yayinlama PackPilot tarafindan yapilir.
 ```
 
-İlk betik önce bağımlılıkları ve testleri doğrular, uygulama EXE ve çalışma dosyalarını `dist/` klasöründe hazırlar. **Setup oluşturmaz.** İkinci betik kurulum dosyasını ayrı üretir. `-Version` zorunludur; sürüm uygulama arayüzüne ve Windows EXE bilgilerine gömülür. `-AllowUnsignedLocalBuild` yalnızca yerel test içindir.
+Betik önce bağımlılıkları ve testleri doğrular, uygulama EXE ve çalışma dosyalarını `dist/` klasöründe hazırlar. **Setup oluşturmaz; PackPilot bu klasörü paketler.** `-Version` zorunludur; sürüm uygulama arayüzüne ve Windows EXE bilgilerine gömülür. `-AllowUnsignedLocalBuild` yalnızca yerel test içindir.
 Chrome/Edge eklentilerini etkinleştirmek için tarayıcının güvenlik onayları
 kullanıcıya aittir; otomatik atlanmaz.
 
@@ -181,9 +181,9 @@ Kaynaktan derleme için Windows x64, Python 3.13, Node.js, FFmpeg, FFprobe, Deno
 
 Proje kökünde PowerShell ile çalıştırın.
 
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -Version 0.4.0-rc1 -AllowUnsignedLocalBuild
 
-İlk betik bağımlılıkları yükler, testleri çalıştırır ve çalıştırılabilir uygulamayı `dist/` klasörüne çıkarır. İkinci betik Inno Setup ile ayrıca kurulum dosyası oluşturur; mevcut yükseltme koruması, geri alma ve sağlık kontrolü aynı şekilde korunur. Inno Setup hem sistem hem kullanıcının LocalAppData altındaki Programs klasöründe aranır.
+Kapcatch derleme betiği bağımlılıkları yükler, testleri çalıştırır ve çalıştırılabilir uygulamayı `dist/` klasörüne çıkarır. PackPilot kurulum paketlemesini, Ed25519 imzalamayı ve yayını gerçekleştirir; mevcut yükseltme, geri alma ve sağlık kontrolü dosyaları kaynakta korunur.
 
 Eklentiyi geliştirmek için prism-extension klasöründe npm ci, npm run typecheck, npm test ve npm run build komutlarını kullanın.
 
