@@ -94,6 +94,7 @@ try {
     'test_dual_build_acceptance.py',
     'test_optional_runtime_installer.py',
     'test_versioned_dist_build.py',
+    'test_brand_consistency.py',
     'test_safe_logging.py',
     'test_desktop_qt_smoke.py',
     'test_media_cards_04.py',
