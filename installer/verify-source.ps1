@@ -1,4 +1,4 @@
-# Offline source verification for Kapcatch 0.4. No GitHub Actions,
+# Offline source verification for Kapcatch. No GitHub Actions,
 # no EXE build, no installer, no publication.
 param(
   [switch]$InstallDependencies,
