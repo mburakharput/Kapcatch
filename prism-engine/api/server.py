@@ -104,7 +104,7 @@ def create_app(task_manager: TaskManager) -> FastAPI:
     app = FastAPI(
         title=config.API_TITLE,
         version=config.API_VERSION,
-        description='Prism Download Manager — Yerel Media Engine API',
+        description='Kapcatch — Yerel Media Engine API',
         docs_url='/api/docs',
         openapi_url='/api/openapi.json',
     )
