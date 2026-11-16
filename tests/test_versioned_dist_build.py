@@ -82,7 +82,7 @@ class VersionedBuildTests(unittest.TestCase):
     def test_packpilot_metadata_is_embedded_before_exe_creation(self):
         # ASCII-only test source: preserve the Turkish capital dotted I via
         # a Unicode escape, independent of Windows console code pages.
-        description = "Medya \\u0130ndirme Merkezi"
+        description = "Medya \u0130ndirme Merkezi"
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)
             GEN.write_resources("2.3.4", output,
