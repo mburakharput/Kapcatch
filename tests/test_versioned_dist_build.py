@@ -62,18 +62,15 @@ class VersionedBuildTests(unittest.TestCase):
         self.assertNotIn("ISCC.exe", build)
         self.assertNotIn("SHA256SUMS.txt", build)
 
-    def test_separate_setup_keeps_upgrades_and_health(self):
-        build = read("installer/build-setup.ps1")
+    def test_packpilot_owns_setup_and_existing_safety_files_remain(self):
+        build = read("installer/build-windows.ps1")
         iss = read("installer/Kapcatch-Windows.iss")
-        self.assertIn("build-info.json", build)
-        self.assertIn("Setup version differs from built application version", build)
-        self.assertIn("ISCC.exe", build)
-        self.assertIn("RuntimeManifestPath", build)
-        self.assertIn("KAPCATCH_RELEASE_VERSION", build)
-        self.assertIn("SHA256SUMS.txt", build)
-        self.assertIn('Source: "upgrade-guard.ps1"', iss)
-        self.assertIn('Source: "upgrade-rollback.ps1"', iss)
-        self.assertIn('Source: "verify-installed.ps1"', iss)
+        self.assertNotIn("build-setup.ps1", build)
+        self.assertNotIn("ISCC.exe", build)
+        self.assertFalse((ROOT / "installer/build-setup.ps1").exists())
+        for safety in ("upgrade-guard.ps1", "upgrade-rollback.ps1",
+                       "verify-installed.ps1"):
+            self.assertIn('Source: "' + safety + '"', iss)
         self.assertIn("PrepareToInstall", iss)
         self.assertIn("DeinitializeSetup", iss)
         self.assertIn("CurStepChanged", iss)
