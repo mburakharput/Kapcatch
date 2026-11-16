@@ -1,4 +1,4 @@
-# Kapcatch: build application binaries only. Setup is handled by build-setup.ps1.
+# Kapcatch compiles only runnable dist binaries; PackPilot owns installer, signing and publishing.
 param(
     [string]$Version = '',
     [string]$Publisher = 'Kapcatch',
@@ -6,8 +6,7 @@ param(
     [string]$FileDescription = 'Kapcatch',
     [string]$IconPath = '',
     [switch]$UseInstalledDependencies,
-    [switch]$AllowUnsignedLocalBuild,
-    [string]$SignReleaseThumbprint = ''
+    [switch]$AllowUnsignedLocalBuild
 )
 if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc[1-9][0-9]*)?$') {
   throw 'Invalid or missing -Version; expected MAJOR.MINOR.PATCH[-rcN]'
@@ -15,28 +14,6 @@ if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc[1
 foreach ($part in (($Version -replace '-rc','.') -split '\.')) {
   if ([int64]::Parse($part) -gt 65535) { throw 'Windows version fields must be <= 65535' }
 }
-if ($SignReleaseThumbprint -and $SignReleaseThumbprint -notmatch '^[A-Fa-f0-9]{40}$') {
-  throw 'Signing certificate thumbprint must be 40 hexadecimal characters'
-}
-$signTool = $null
-if ($SignReleaseThumbprint) {
-  $signTool = Get-Command signtool.exe -ErrorAction SilentlyContinue
-  if (!$signTool) { throw 'Windows SDK signtool.exe is required for code signing' }
-  $certificate = Get-ChildItem Cert:\CurrentUser\My | Where-Object {
-    $_.Thumbprint -eq $SignReleaseThumbprint -and $_.HasPrivateKey
-  } | Select-Object -First 1
-  if (!$certificate) { throw 'Code signing certificate/private key unavailable' }
-}
-function Sign-KapcatchPayload([string]$File) {
-  if (!$SignReleaseThumbprint) { return }
-  & $signTool.Source sign /sha1 $SignReleaseThumbprint /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $File
-  if ($LASTEXITCODE -ne 0) { throw "Signing failed: $File" }
-  $result = Get-AuthenticodeSignature -LiteralPath $File
-  if ($result.Status -ne 'Valid' -or $result.SignerCertificate.Thumbprint -ne $SignReleaseThumbprint) {
-    throw "Authenticode validation failed: $File"
-  }
-}
-
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $engine = Join-Path $root 'prism-engine'
@@ -77,7 +54,7 @@ if (Test-Path -LiteralPath $target) {
     throw 'Refusing to replace a reparse-linked dist directory'
   }
   if (!$existing.PSIsContainer) { throw 'dist output path is not a directory' }
-  $backup = Join-Path ([IO.Path]::GetTempPath()) ('Kapcatch-dist-previous-' + [guid]::NewGuid().ToString('N'))
+  $backup = Join-Path $root ('dist-previous-' + [guid]::NewGuid().ToString('N'))
   Move-Item -LiteralPath $target -Destination $backup
 }
 New-Item -ItemType Directory -Force -Path $target | Out-Null
@@ -144,9 +121,6 @@ $channelPath = Join-Path $signerDir 'update-channel.json'
     ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $channelPath -Encoding UTF8
 $releaseVersion = $Version
 $versionPath = Join-Path $metadataDir 'app-version.json'
-foreach ($exe in @('prism-motor.exe','prism-native-host.exe')) {
-    Sign-KapcatchPayload (Join-Path $target "$exe")
-}
 # Modern PySide6 desktop, shipped alongside the existing motor.
 if (!$UseInstalledDependencies) {
   python -m pip install "PySide6>=6.8,<7"
@@ -160,7 +134,6 @@ try {
   if ($LASTEXITCODE -ne 0) {throw 'desktop build failed'}
   Copy-Item -LiteralPath (Join-Path (Get-Location) 'dist\Kapcatch.exe') -Destination (Join-Path $target 'Kapcatch.exe') -Force
 } finally { Pop-Location }
-Sign-KapcatchPayload (Join-Path $target 'Kapcatch.exe')
 # Record component hashes after all payloads exist; the desktop doctor uses
 # these for local installation consistency checks (not code-signature trust).
 $manifestFiles = [ordered]@{
@@ -191,4 +164,4 @@ Copy-Item -LiteralPath (Join-Path $metadataDir 'build-info.json') -Destination (
 python (Join-Path $root 'installer\accept-build.py') --mode stage --stage $target --root $root --version $Version
 if ($LASTEXITCODE -ne 0) { throw 'Shared Kapcatch/PackPilot stage acceptance failed' }
 Write-Host "Kapcatch $Version executable and runtime: $target" -ForegroundColor Green
-Write-Host 'Setup creation is separate: installer\build-setup.ps1' -ForegroundColor Yellow
+Write-Host 'dist is ready; PackPilot owns Setup packaging, Ed25519 signing, and publication.' -ForegroundColor Yellow
