@@ -101,6 +101,75 @@ class PackPilotUpdatesTests(unittest.TestCase):
         self.assertFalse(check_update("0.4.0", [other], channel=CHANNEL)
                          ["update_available"])
 
+    def test_two_distinct_signed_setup_names_select_exact_assets_and_stage(self):
+        # Same version, different publication names: the signature decides.
+        payload = b"identical verified installer bytes"
+        filenames = ("Kapcatch-Windows-Installer.exe", "MyCustomRelease_2026.exe")
+        for expected in filenames:
+            with self.subTest(name=expected), tempfile.TemporaryDirectory() as folder:
+                release, transport, manifest = fixture_release(
+                    payload=payload, version="0.5.0", setup_name=expected
+                )
+                # A second plausible Setup must not override the signed name.
+                base = (f"https://github.com/{CHANNEL['repository']}/releases/"
+                        "download/Kapcatch-v0.5.0/")
+                other = next(name for name in filenames if name != expected)
+                release["assets"].append({
+                    "name": other, "size": len(payload),
+                    "browser_download_url": base + other,
+                })
+                result = check_update("0.4.0", release, channel=CHANNEL,
+                                      transport=transport)
+                self.assertTrue(result["signature_verified"])
+                self.assertEqual(result["filename"], manifest["name"])
+                self.assertEqual(result["url"], base + expected)
+                saved = stage_installer(result, folder, opener=transport)
+                self.assertEqual(saved.name, expected)
+                self.assertEqual(saved.read_bytes(), payload)
+                verify_staged_installer(saved, result)
+
+    def test_signed_manifest_rejects_path_url_and_unsafe_exe_names(self):
+        forbidden = (
+            "../Kapcatch-Setup.exe", "subdir/Kapcatch-Setup.exe",
+            r"subdir\\Kapcatch-Setup.exe", "https://example.com/a.exe",
+            "Kapcatch..Setup.exe", "Kapcatch-Setup.exe?download=1",
+            "Kapcatch-Setup.exe.bat", "CON.exe", "Kapcatch:Setup.exe",
+        )
+        for name in forbidden:
+            with self.subTest(name=name):
+                release, transport, _ = fixture_release(setup_name=name)
+                with self.assertRaisesRegex(UpdateError, "adı geçersiz"):
+                    check_update("0.4.0", release, channel=CHANNEL,
+                                 transport=transport)
+
+    def test_duplicate_exact_asset_name_is_rejected(self):
+        release, transport, _ = fixture_release(setup_name="Bespoke-Setup.exe")
+        duplicated = dict(release["assets"][-1])
+        release["assets"].append(duplicated)
+        with self.assertRaisesRegex(UpdateError, "yinelenmiş"):
+            check_update("0.4.0", release, channel=CHANNEL, transport=transport)
+
+    def test_signed_custom_name_rejects_bad_signature_and_bad_sha256(self):
+        release, transport, _ = fixture_release(
+            payload=b"valid-bytes", setup_name="OneOffSetup.exe")
+        sig_url = release["assets"][1]["browser_download_url"]
+        broken_signature = FakeTransport({
+            **transport.data, sig_url: b"0" * 128,
+        })
+        with self.assertRaisesRegex(UpdateError, "Ed25519"):
+            check_update("0.4.0", release, channel=CHANNEL,
+                         transport=broken_signature)
+
+        update = check_update("0.4.0", release, channel=CHANNEL,
+                              transport=transport)
+        corrupted = FakeTransport({
+            **transport.data, update["url"]: b"other-bytes",
+        })
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(UpdateError):
+                stage_installer(update, folder, opener=corrupted)
+            self.assertEqual(list(pathlib.Path(folder).iterdir()), [])
+
     def test_signed_online_setup_name_is_supported(self):
         for setup_name in ("Kapcatch-Setup-0.5.0-Online.exe",
                            "Kapcatch-Setup-x64-Online.exe"):
