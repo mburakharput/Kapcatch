@@ -1,7 +1,7 @@
 # Kapcatch / PackPilot dual-build acceptance
 
 Kapcatch is the application. PackPilot is the independent build, signing and publishing tool.
-PackPilot may compile sources directly OR invoke Kapcatch's installer/build-windows.ps1 -Version VERSION. This script produces runnable dist only; Setup is a separate build-setup.ps1 step.
+PackPilot may compile sources directly OR invoke Kapcatch's installer/build-windows.ps1 -Version VERSION. This script produces runnable dist only. PackPilot exclusively creates Setup packages, signs and publishes.
 Both paths use the same read-only acceptance gate:
 
 ```powershell
@@ -52,10 +52,10 @@ PackPilot's installed-app/rollback and real-browser checks must all pass.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -Version 0.4.0-rc1 -AllowUnsignedLocalBuild
-powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-setup.ps1 -Version 0.4.0-rc1 -Mode offline
+# PackPilot packages validated dist/, using the existing upgrade, rollback and health policies.
 ```
 
-Never use -AllowUnsignedLocalBuild for a signed production release. PackPilot supplies and retains application-specific Ed25519 signing keys. Optional authenticated RuntimeManifestPath belongs to build-setup.ps1; never to the binary compiler. The app version is generated into embedded app-version.json, Windows EXE resources, extension manifest and dist/release-config.json. Inno Setup must not compile from the application build script.
+Never use -AllowUnsignedLocalBuild for a signed production release. PackPilot supplies and retains application-specific Ed25519 signing keys. Optional pinned RuntimeManifestPath is a PackPilot installer-stage input, never a binary compiler input. The app version is generated into embedded app-version.json, Windows EXE resources, extension manifest and dist/release-config.json. Inno Setup must not compile from the application build script.
 
 ## Build-time customization from PackPilot
 
@@ -65,4 +65,4 @@ Kapcatch's binary build now accepts optional `-Publisher`, `-ProductName`, `-Fil
 powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -Version 0.4.0-rc1 -Publisher mburakharput -ProductName Kapcatch -FileDescription "Medya Indirme Merkezi" -IconPath .\branding\kapcatch.ico -AllowUnsignedLocalBuild
 ```
 
-Only the displayed Windows file metadata and icon are customizable. Internal executable names, extension identity, Native Messaging host name, release repository and Ed25519 trust anchor remain stable. The setup-specific publisher/name/icon settings are controlled separately by `installer/Kapcatch-Windows.iss` and PackPilot's Setup stage.
+Only the displayed Windows file metadata and icon are customizable. Internal executable names, extension identity, Native Messaging host name, release repository and Ed25519 trust anchor remain stable. Setup-specific publisher/name/icon settings belong to PackPilot's Setup stage. Existing installer safety resources remain in installer/ for integration.
