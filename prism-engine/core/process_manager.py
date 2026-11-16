@@ -56,7 +56,7 @@ class ProcessManager:
         logger.info('⚙️  ProcessManager başlatılıyor...')
         
         # Toollar kontrol et
-        # Always use the yt-dlp version belonging to this Prism build.
+        # Always use the yt-dlp version belonging to this Kapcatch build.
         # In development, use the current Python interpreter. In a PyInstaller
         # build, invoke our own frozen executable's yt-dlp CLI entry point.
         self.yt_dlp_command = command_for_engine()
