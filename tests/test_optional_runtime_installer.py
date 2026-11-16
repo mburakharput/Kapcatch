@@ -17,17 +17,34 @@ class OptionalRuntimeInstallerContract(unittest.TestCase):
     def test_default_full_installer_keeps_local_dependencies(self):
         iss = read("installer/Kapcatch-Windows.iss")
         self.assertIn('GetEnv("KAPCATCH_INSTALL_MODE") == "online"', iss)
-        self.assertIn('#else\nSource: "..\\build-windows\\motor\\*"', iss)
-        self.assertIn('Excludes: "ffmpeg.exe,ffprobe.exe,deno.exe"', iss)
+        # Check effective payload membership rather than the order of Excludes.
+        rows = [line for line in iss.splitlines()
+                if line.startswith('Source: "..') and
+                'dist' in line and '*";' in line]
+        self.assertEqual(len(rows), 2)
+        online, offline = rows
+
+        def excluded(line):
+            if 'Excludes: "' not in line:
+                return set()
+            return {part.strip().lower() for part in
+                    line.split('Excludes: "', 1)[1].split('"', 1)[0].split(',')}
+
+        runtime = {"ffmpeg.exe", "ffprobe.exe", "deno.exe"}
+        self.assertTrue(runtime.issubset(excluded(online)))
+        self.assertTrue(runtime.isdisjoint(excluded(offline)))
+        self.assertIn("runtime-assets.json", excluded(online))
+        self.assertIn("runtime-assets.json", excluded(offline))
+        self.assertTrue(any('runtime-assets.json"; Flags: dontcopy' in line
+                            and 'dist' in line for line in iss.splitlines()))
 
     def test_online_setup_never_runs_without_pinned_manifest(self):
         iss = read("installer/Kapcatch-Windows.iss")
-        build = read("installer/build-windows.ps1")
         self.assertIn('runtime-assets.json', iss)
-        self.assertIn("RuntimeManifestPath", build)
-        self.assertIn("runtime asset manifest missing", build)
-        self.assertIn("binary SHA-256 mismatch", build)
-        self.assertIn("resolve-runtime.ps1", build)
+        self.assertIn('FileExists("..\\dist\\runtime-assets.json")', iss)
+        self.assertIn('Source: "resolve-runtime.ps1"; Flags: dontcopy', iss)
+        self.assertIn("-Action Scan", iss)
+        self.assertIn("-Action Install -AllowDownload", iss)
 
     def test_consent_and_scan_precede_install(self):
         iss = read("installer/Kapcatch-Windows.iss")

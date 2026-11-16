@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Prism Download Manager — Yerel Media Engine
+Kapcatch — Yerel Media Engine
 Windows-tabanlı yt-dlp + gallery-dl + FFmpeg entegrasyonu
 
 Çalıştırma:
@@ -39,7 +39,7 @@ def main():
     import config
 
     parser = argparse.ArgumentParser(
-        description='Prism Download Manager — Yerel Motor',
+        description='Kapcatch — Yerel Motor',
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument('--host', type=str, default='127.0.0.1',
@@ -77,7 +77,7 @@ def main():
     file_log.setFormatter(formatter)
     logging.root.addHandler(file_log)
     logging.root.setLevel(getattr(logging, args.log_level))
-    logger.info(f'Prism Download Manager starting...')
+    logger.info(f'Kapcatch starting...')
 
     # Config
     if args.download_dir:

@@ -17,7 +17,7 @@ import pytest
 import requests
 
 MOTOR_URL = "http://localhost:9999"
-DOWNLOAD_DIR = Path.home() / "Downloads" / "prism-test"
+DOWNLOAD_DIR = Path.home() / "Downloads" / "kapcatch-test"
 
 
 class TestRealDownloads:

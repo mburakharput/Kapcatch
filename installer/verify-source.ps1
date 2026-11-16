@@ -1,4 +1,4 @@
-# Offline source verification for Kapcatch 0.4. No GitHub Actions,
+# Offline source verification for Kapcatch. No GitHub Actions,
 # no EXE build, no installer, no publication.
 param(
   [switch]$InstallDependencies,
@@ -27,10 +27,28 @@ try {
   if ($InstallDependencies) {
     python -m pip install -r .\prism-engine\requirements.txt "PySide6>=6.8,<7"
     if ($LASTEXITCODE -ne 0) { throw 'Python dependencies installation failed' }
-    Push-Location .\prism-extension
+  }
+
+  # A clean source checkout does not contain ignored node_modules. Install
+  # locked local tools before ANY Python regression tests (which may exercise
+  # the real extension build) rather than failing later with 'tsc not recognized'.
+  $extensionRoot = Join-Path $root 'prism-extension'
+  $extensionBin = Join-Path $extensionRoot 'node_modules\.bin'
+  $requiredNodeTools = @('tsc.cmd', 'vite.cmd', 'vitest.cmd')
+  $missingNodeTools = @($requiredNodeTools | Where-Object {
+    !(Test-Path -LiteralPath (Join-Path $extensionBin $_) -PathType Leaf)
+  })
+  if ($InstallDependencies -or $missingNodeTools.Count -gt 0) {
+    if (!(Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
+      throw 'Node.js/npm is required for extension verification; install Node.js LTS.'
+    }
+    if (!(Test-Path -LiteralPath (Join-Path $extensionRoot 'package-lock.json') -PathType Leaf)) {
+      throw 'Extension package-lock.json is required for deterministic npm ci.'
+    }
+    Push-Location $extensionRoot
     try {
-      npm.cmd ci
-      if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+      npm.cmd ci --no-audit --no-fund
+      if ($LASTEXITCODE -ne 0) { throw 'Extension npm ci failed; check npm output above' }
     } finally { Pop-Location }
   }
 
@@ -75,6 +93,8 @@ try {
     'test_packpilot_release_verifier.py',
     'test_dual_build_acceptance.py',
     'test_optional_runtime_installer.py',
+    'test_versioned_dist_build.py',
+    'test_brand_consistency.py',
     'test_safe_logging.py',
     'test_desktop_qt_smoke.py',
     'test_media_cards_04.py',

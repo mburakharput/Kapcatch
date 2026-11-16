@@ -16,9 +16,9 @@ function createSimplePng(size, r, g, b, a = 255) {
     rawData[rowOffset] = 0; // Filter: None
     for (let x = 0; x < width; x++) {
       const pixelOffset = rowOffset + 1 + x * 4;
-      // İç kısımda prizma/üçgen deseni oluşturalım
-      const isPrism = (x > size * 0.2 && x < size * 0.8 && y > size * 0.2 && y < size * 0.8);
-      if (isPrism) {
+      // Kapcatch simgesinin merkez işaretini oluşturalım
+      const isKapcatch = (x > size * 0.2 && x < size * 0.8 && y > size * 0.2 && y < size * 0.8);
+      if (isKapcatch) {
         rawData[pixelOffset] = 26;     // R (accent blue)
         rawData[pixelOffset + 1] = 115; // G
         rawData[pixelOffset + 2] = 232; // B

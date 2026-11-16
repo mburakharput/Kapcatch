@@ -1,4 +1,4 @@
-"""Windows Native Messaging stdio bridge. Package as prism-native-host.exe with PyInstaller."""
+"""Windows Native Messaging stdio bridge. The packaged executable remains prism-native-host.exe for bridge compatibility."""
 import json
 import os
 import struct

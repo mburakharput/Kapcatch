@@ -58,7 +58,12 @@ class PackPilotContract(unittest.TestCase):
     def test_sources_exclude_release_and_private_key_from_git(self):
         build=read("installer/build-windows.ps1")
         self.assertIn("verify-source.ps1",build)
-        self.assertIn("SHA256SUMS.txt",build)
+        # App build records component integrity; PackPilot owns release checksums.
+        self.assertIn("kapcatch-component-manifest.json",build)
+        self.assertIn("Get-FileHash",build)
+        self.assertIn("SHA256",build)
+        self.assertNotIn("SHA256SUMS.txt",build)
+        self.assertNotIn("ISCC.exe",build)
         self.assertNotIn("gh release create",build)
         self.assertNotIn("git push",build)
 

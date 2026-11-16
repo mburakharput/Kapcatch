@@ -1,5 +1,5 @@
 """
-Prism Motor API Tests
+Kapcatch Motor API Tests
 
 Test suite:
 - Health endpoint

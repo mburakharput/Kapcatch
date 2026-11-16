@@ -76,9 +76,12 @@ def _digest(path: Path) -> str:
     return sha.hexdigest()
 
 
-def check_stage(stage: Path, root: Path = ROOT) -> dict:
+def check_stage(stage: Path, root: Path = ROOT, *, version: str | None = None) -> dict:
     """Validate either build route's output; no signing or installing."""
     cfg = check_source(root)
+    expected = version or cfg["version"]
+    if not VERSION_PATTERN.fullmatch(expected):
+        raise ValueError("Invalid requested stage version")
     stage = stage.resolve(strict=True)
     if not stage.is_dir():
         raise ValueError("Build stage must be a directory")
@@ -97,28 +100,42 @@ def check_stage(stage: Path, root: Path = ROOT) -> dict:
     if manifest.get("name") != "Kapcatch":
         raise ValueError("Extension brand mismatch")
     version = str(manifest.get("version", ""))
-    if version != cfg["version"].split("-")[0]:
+    if version != expected.split("-")[0]:
         raise ValueError("Extension version mismatch")
     installed_manifest = stage / "motor/kapcatch-component-manifest.json"
+    if not installed_manifest.exists():
+        installed_manifest = stage / "kapcatch-component-manifest.json"
     if installed_manifest.is_file():
         recorded = _load_json(installed_manifest)
-        if recorded.get("version") != cfg["version"] or recorded.get("files") != found:
+        if recorded.get("version") != expected or recorded.get("files") != found:
             raise ValueError("Installed component hashes/version mismatch")
-    return {"version": cfg["version"], "sha256": found}
+    return {"version": expected, "sha256": found}
 
 
 def check_signed(manifest: Path, signature: Path, setup: Path, root: Path = ROOT) -> dict:
     """Independent verification of a PackPilot-signed final installer."""
-    check_source(root, require_public_key=True)
+    trusted = check_source(root, require_public_key=True)
+    build_config = root / "dist/release-config.json"
+    config_path = root / "release-config.json"
+    if build_config.is_file():
+        generated = _load_json(build_config)
+        # Never accept a substituted key or repository from an untrusted build directory.
+        for name in ("repository", "asset_prefix", "tag_prefix", "signing_public_key"):
+            if generated.get(name) != trusted.get(name):
+                raise ValueError(f"Build metadata trust mismatch: {name}")
+        if not isinstance(generated.get("version"), str) or not VERSION_PATTERN.fullmatch(generated["version"]):
+            raise ValueError("Invalid built release version")
+        config_path = build_config
     sys.path.insert(0, str(root / "installer"))
     from verify_packpilot_release import verify
-    return verify(manifest, signature, setup, root / "release-config.json")
+    return verify(manifest, signature, setup, config_path)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Kapcatch shared dual-build acceptance gate")
     parser.add_argument("--mode", choices=("source", "stage", "signed"), required=True)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--version", type=str)
     parser.add_argument("--stage", type=Path)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--signature", type=Path)
@@ -130,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.mode == "stage":
             if args.stage is None:
                 parser.error("--stage is required for stage mode")
-            result = check_stage(args.stage, args.root)
+            result = check_stage(args.stage, args.root, version=args.version)
         else:
             if not all((args.manifest, args.signature, args.setup)):
                 parser.error("--manifest, --signature, --setup required for signed mode")

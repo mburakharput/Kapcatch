@@ -1,5 +1,5 @@
 """
-Prism Motor API Integration Tests
+Kapcatch Motor API Integration Tests
 
 Real running motor'a karşı test et.
 Motor: python main.py --port 9999

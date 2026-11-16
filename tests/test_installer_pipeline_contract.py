@@ -58,6 +58,9 @@ class InstallerPipelineContract(unittest.TestCase):
         self.assertIn('app-version.json',build)
         self.assertIn('releaseVersion',build)
         self.assertIn('KAPCATCH_SETUP_BASENAME',setup)
+        self.assertIn('write-build-version.py',build)
+        self.assertIn("[string]$Version = ''",build)
+        self.assertIn("Join-Path $root 'dist'",build)
         self.assertIn('ExpectedVersion',setup)
         self.assertIn('ExpectedVersion',verify)
         launch=desktop.split('    def launch_verified_installer(self, path):',1)[1]
@@ -65,19 +68,25 @@ class InstallerPipelineContract(unittest.TestCase):
                         launch.index('subprocess.Popen([str(path)]'))
         self.assertNotIn('verify_publisher_signature(path)',desktop)
         self.assertIn('QTimer.singleShot(10000, self.check_release)',desktop)
-        self.assertEqual(build.count('function Sign-KapcatchPayload'),1)
+        self.assertEqual(build.count('function Sign-KapcatchPayload'),0)
         self.assertEqual(build.count('$manifestFiles ='),1)
-        self.assertEqual(build.count('$releasePath='),1)
+        self.assertEqual(build.count('ISCC.exe'),0)
+        self.assertNotIn('Kapcatch-Windows.iss',build)
         self.assertEqual(build.count('python -m PyInstaller'),3)
 
-    def test_build_outputs_are_local_and_not_published(self):
+    def test_packpilot_exclusively_packages_and_signs(self):
         build=read('installer/build-windows.ps1')
-        self.assertIn('git',build.lower())
-        self.assertIn('archive --format=zip',build)
-        self.assertIn('SHA256SUMS.txt',build)
-        self.assertIn('RELEASE-INFO.json',build)
-        self.assertNotIn('gh release create',build)
-        self.assertNotIn('git push',build)
+        setup=read('installer/Kapcatch-Windows.iss')
+        self.assertIn("Join-Path $root 'dist'",build)
+        self.assertIn("kapcatch-component-manifest.json",build)
+        for forbidden in ("ISCC.exe", "SHA256SUMS.txt",
+                          "Sign-KapcatchPayload", "SignReleaseThumbprint",
+                          "build-setup.ps1", "git push", "gh release create"):
+            self.assertNotIn(forbidden,build)
+        self.assertFalse((ROOT/'installer/build-setup.ps1').exists())
+        for safety in ("upgrade-guard.ps1", "upgrade-rollback.ps1",
+                       "verify-installed.ps1"):
+            self.assertIn(safety,setup)
 
 if __name__=='__main__':
     unittest.main()

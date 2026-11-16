@@ -188,20 +188,21 @@ def _verify_manifest(raw: bytes, signature_ascii: bytes, channel: dict) -> dict:
     return manifest
 
 
-def _valid_setup_name(name: str, prefix: str) -> bool:
-    if not isinstance(name, str) or not name or "/" in name or "\\" in name:
-        return False
-    # Only known PackPilot/installer naming patterns; manifest signature must
-    # still bind the exact filename, size, application, version, tag and hash.
-    return (name in {
-        f"{prefix}-Setup-x64.exe", f"{prefix}-Setup.exe",
-        f"{prefix}-Setup-x64-Online.exe", f"{prefix}-Setup-Online.exe",
-    } or bool(re.fullmatch(
-        re.escape(prefix) +
-        r"-(?:Setup-\d+\.\d+\.\d+(?:-RC\d+)?(?:-Online)?|"
-        r"\d+\.\d+\.\d+-Setup-x64(?:-Online)?)\.exe",
-        name, re.I)))
+def _valid_setup_name(name: str, prefix: str | None = None) -> bool:
+    """Accept a single safe Windows .exe basename, never a path or URL.
 
+    The signed release manifest chooses the exact filename; neither the
+    application prefix nor the release version determines that filename.
+    """
+    if not isinstance(name, str) or not 5 <= len(name) <= 180:
+        return False
+    if ".." in name or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.exe", name, re.I):
+        return False
+    stem = name[:-4].split(".", 1)[0].upper()
+    # Windows device names are not usable as regular files even with .exe.
+    if stem in {"CON", "PRN", "AUX", "NUL"} or re.fullmatch(r"(COM|LPT)[1-9]", stem):
+        return False
+    return True
 
 def check_update(current_version: str, release_data: list[dict] | dict | None = None,
                  *, channel: dict | None = None, transport=None) -> dict:
@@ -246,7 +247,7 @@ def check_update(current_version: str, release_data: list[dict] | dict | None = 
             manifest.get("tag") != tag):
         raise UpdateError("PackPilot imzalı manifest uygulama/sürüm eşleşmesi başarısız")
     filename = manifest.get("name")
-    if not _valid_setup_name(filename, prefix):
+    if not _valid_setup_name(filename):
         raise UpdateError("PackPilot kurulum dosyası adı geçersiz")
     size = manifest.get("size")
     digest = manifest.get("sha256")
@@ -271,6 +272,7 @@ def verify_staged_installer(path: str | Path, update: dict) -> None:
     """Recheck file metadata and signed hash immediately before launching."""
     file = Path(path)
     if (not update.get("signature_verified") or
+            not _valid_setup_name(update.get("filename")) or
             file.name != update.get("filename") or not file.is_file()
             or file.is_symlink()):
         raise UpdateError("Kurulum dosyası veya imzalı PackPilot kaydı güvenli değil")
@@ -298,7 +300,7 @@ def stage_installer(update: dict, directory: str | Path, opener=None) -> Path:
     if (not update.get("signature_verified") or
             not official_installer_url(update.get("url"), cfg,
                                        update.get("tag"), update.get("filename")) or
-            not _valid_setup_name(update.get("filename"), cfg["asset_prefix"] or "")):
+            not _valid_setup_name(update.get("filename"))):
         raise UpdateError("İmzalı PackPilot kurulum bağlantısı geçersiz")
     digest = update.get("sha256")
     expected_size = update.get("size")
