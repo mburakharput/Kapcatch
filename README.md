@@ -177,7 +177,7 @@ Kaynak yapısı aşağıdaki bileşenlerden oluşur.
 - branding ve licenses — simgeler ve üçüncü taraf bildirimleri
 - tests — native host ve dağıtım kontrolleri
 
-Kaynaktan derleme için Windows x64, Python 3.13, Node.js, FFmpeg, FFprobe, Deno ve Inno Setup 6 gerekir. Medya araçları PATH içinde bulunmalıdır.
+Kaynaktan EXE derlemesi için Windows x64, uyumlu Python, Node.js, FFmpeg, FFprobe ve Deno gerekir. Inno Setup Kapcatch EXE derlemesi için gerekli değildir; Setup paketini PackPilot oluşturur. Medya araçları PATH içinde bulunmalıdır.
 
 Proje kökünde PowerShell ile çalıştırın.
 
