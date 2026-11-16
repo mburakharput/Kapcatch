@@ -80,16 +80,20 @@ class VersionedBuildTests(unittest.TestCase):
         self.assertIn("Kapcatch dosya doğrulaması", iss)
 
     def test_packpilot_metadata_is_embedded_before_exe_creation(self):
+        # ASCII-only test source: preserve the Turkish capital dotted I via
+        # a Unicode escape, independent of Windows console code pages.
+        description = "Medya \\u0130ndirme Merkezi"
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)
             GEN.write_resources("2.3.4", output,
                                 publisher="mburakharput",
                                 product_name="Kapcatch",
-                                file_description="Medya İndirme Merkezi")
-            text = (output / "windows-version.txt").read_text()
-            metadata = json.loads((output / "build-info.json").read_text())
+                                file_description=description)
+            text = (output / "windows-version.txt").read_text(encoding="utf-8")
+            metadata = json.loads((output / "build-info.json").read_text(encoding="utf-8"))
             self.assertIn("StringStruct('CompanyName', 'mburakharput')", text)
-            self.assertIn("Medya İndirme Merkezi", text)
+            self.assertIn(description, text)
+            self.assertEqual(metadata["file_description"], description)
             self.assertEqual(metadata["publisher"], "mburakharput")
 
     def test_invalid_metadata_is_rejected_without_writing_files(self):
