@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -102,6 +105,35 @@ class VersionedBuildTests(unittest.TestCase):
             self.assertIn("$" + field, script)
         self.assertIn('"$resolvedIcon"', script)
         self.assertLess(script.index("'--publisher'"), script.index("python -m PyInstaller"))
+
+    def test_selected_version_is_written_to_built_extension_manifest(self):
+        npm = shutil.which("npm.cmd") or shutil.which("npm")
+        if not npm or not (ROOT / "prism-extension/node_modules").is_dir():
+            self.skipTest("Node/npm dependencies required for real MV3 build")
+        with tempfile.TemporaryDirectory() as folder:
+            expected = "2.7.9-rc3"
+            env = os.environ.copy()
+            env["KAPCATCH_BUILD_VERSION"] = expected
+            process = subprocess.run(
+                [npm, "run", "build", "--", "--outDir", str(Path(folder) / "extension")],
+                cwd=ROOT / "prism-extension", env=env,
+                capture_output=True, text=True, timeout=180,
+            )
+            self.assertEqual(process.returncode, 0,
+                             process.stdout[-2000:] + process.stderr[-2000:])
+            generated = json.loads((Path(folder) / "extension/manifest.json").read_text(
+                encoding="utf-8-sig"
+            ))
+            self.assertEqual(generated["version"], "2.7.9")
+            self.assertEqual(generated["name"], "Kapcatch")
+
+    def test_component_manifest_records_stage_sha256_not_setup_checksums(self):
+        build = read("installer/build-windows.ps1")
+        self.assertIn("Get-FileHash", build)
+        self.assertIn("kapcatch-component-manifest.json", build)
+        self.assertIn("SHA256", build)
+        self.assertNotIn("SHA256SUMS.txt", build)
+        self.assertNotIn("ISCC.exe", build)
 
     def test_extension_and_engine_receive_build_version(self):
         extension = read("prism-extension/src/manifest.ts")
