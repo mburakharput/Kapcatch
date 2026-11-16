@@ -1,4 +1,4 @@
-# Prism Download Manager — Python Motor Bağımlılıkları
+# Kapcatch — Python motor bağımlılıkları
 # Windows 10+ | Python 3.8+
 
 # Medya İndirme (subprocess ile çalıştırılır, pip install gerekmez)
