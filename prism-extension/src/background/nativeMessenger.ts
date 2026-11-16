@@ -72,7 +72,7 @@ export class NativeMessenger {
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (/Bilinmeyen işlem|unknown (operation|action)/i.test(msg)) {
-        throw new Error('Yüklü yerel bağlantı programı eski: video biçimi analizini desteklemiyor. Güncel prism-native-host.exe ile motoru yeniden kurun; yalnızca Chrome eklentisini güncellemek yeterli değildir.');
+        throw new Error('Yüklü yerel bağlantı programı eski: video biçimi analizini desteklemiyor. Kapcatch'ın güncel yerel bağlantı bileşeniyle motoru yeniden kurun; yalnızca Chrome eklentisini güncellemek yeterli değildir.');
       }
       throw error;
     }
