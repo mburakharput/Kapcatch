@@ -3,7 +3,7 @@
 #define ThinRuntime (GetEnv("KAPCATCH_INSTALL_MODE") == "online")
 #define MyAppVersion GetEnv("KAPCATCH_RELEASE_VERSION")
 #if MyAppVersion == ""
-  #error "KAPCATCH_RELEASE_VERSION is required; invoke installer/build-setup.ps1 -Version"
+  #error "KAPCATCH_RELEASE_VERSION is required; PackPilot must supply it during Setup compilation"
 #endif
 #define MySetupOutput GetEnv("KAPCATCH_SETUP_BASENAME")
 #if MySetupOutput == ""
