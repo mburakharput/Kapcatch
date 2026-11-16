@@ -39,7 +39,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name='prism-motor',
-    version=os.environ.get('KAPCATCH_WINDOWS_VERSION_FILE', '../branding/windows-version.txt'),
+    version=os.environ['KAPCATCH_WINDOWS_VERSION_FILE'],
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
