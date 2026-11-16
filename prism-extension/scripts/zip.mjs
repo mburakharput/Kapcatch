@@ -16,7 +16,7 @@ if (!existsSync(outDir)) {
 
 const zip = new AdmZip();
 zip.addLocalFolder(distDir);
-const zipPath = resolve(outDir, 'prism-download-manager-v0.1.0.zip');
+const zipPath = resolve(outDir, 'kapcatch-extension.zip');
 zip.writeZip(zipPath);
 
 console.log(`Zip paketi başarıyla oluşturuldu: ${zipPath}`);
