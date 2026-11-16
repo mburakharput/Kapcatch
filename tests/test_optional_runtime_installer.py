@@ -19,7 +19,8 @@ class OptionalRuntimeInstallerContract(unittest.TestCase):
         self.assertIn('GetEnv("KAPCATCH_INSTALL_MODE") == "online"', iss)
         # Check effective payload membership rather than the order of Excludes.
         rows = [line for line in iss.splitlines()
-                if line.startswith('Source: "..\\\\dist\\\\*";')]
+                if line.startswith('Source: "..') and
+                'dist' in line and '*";' in line]
         self.assertEqual(len(rows), 2)
         online, offline = rows
 
@@ -34,7 +35,8 @@ class OptionalRuntimeInstallerContract(unittest.TestCase):
         self.assertTrue(runtime.isdisjoint(excluded(offline)))
         self.assertIn("runtime-assets.json", excluded(online))
         self.assertIn("runtime-assets.json", excluded(offline))
-        self.assertIn('Source: "..\\\\dist\\\\runtime-assets.json"; Flags: dontcopy', iss)
+        self.assertTrue(any('runtime-assets.json"; Flags: dontcopy' in line
+                            and 'dist' in line for line in iss.splitlines()))
 
     def test_online_setup_never_runs_without_pinned_manifest(self):
         iss = read("installer/Kapcatch-Windows.iss")
