@@ -54,6 +54,19 @@ class BrandConsistencyTests(unittest.TestCase):
         self.assertNotIn("desktop/klipivo_desktop.py", readme)
         self.assertTrue((ROOT / "docs/COMPATIBILITY.md").is_file())
 
+    def test_extension_artifacts_and_fixtures_use_kapcatch_name(self):
+        zip_script = read("prism-extension/scripts/zip.mjs")
+        self.assertIn("kapcatch-extension.zip", zip_script)
+        self.assertNotIn("prism-download-manager-v0.1.0.zip", zip_script)
+        popup = read("prism-extension/tests/e2e/popup-ui.cjs")
+        self.assertIn("kapcatch.test", popup)
+        self.assertNotIn("klipivo.test", popup)
+        for name in ("audio", "video", "images", "lazy", "og"):
+            with self.subTest(name=name):
+                fixture = read(f"prism-extension/tests/fixtures/page-with-{name}.html")
+                self.assertIn("Kapcatch Test", fixture)
+                self.assertNotIn("Prism Test", fixture)
+
     def test_legacy_protocol_and_data_preserved(self):
         # These are NOT the product name: do not silently break installed clients.
         self.assertIn("'com.prism.manager'", read("prism-extension/src/background/nativeMessenger.ts"))
