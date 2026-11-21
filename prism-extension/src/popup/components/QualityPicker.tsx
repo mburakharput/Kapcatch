@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';import type {MediaItem, MediaFormatsResponse} from '../../shared/types';
+import { useEffect, useState } from 'react';import type {MediaItem, MediaFormatsResponse, MediaFormatVariant} from '../../shared/types';
 import styles from '../styles/QualityPicker.module.css';
 import { directMediaExtension, formatBytes } from '../../shared/utils';
 type OutFormat='mp4'|'mkv'|'webm'|'mp3'|'m4a';
-export function QualityPicker({item,onClose,onConfirm}:{item:MediaItem;onClose:()=>void;onConfirm:(v:{outputFormat?:OutFormat;maxHeight?:number;audioBitrate?:128|192|256|320;outputDir?:string;original?:boolean;customFilename?:string})=>Promise<void>}) {
+export function QualityPicker({item,onClose,onConfirm}:{item:MediaItem;onClose:()=>void;onConfirm:(v:{outputFormat?:OutFormat;maxHeight?:number;audioBitrate?:128|192|256|320;outputDir?:string;original?:boolean;customFilename?:string;selectedFormat?:string})=>Promise<void>}) {
  const [format,setFormat]=useState<OutFormat>(item.type==='audio'?'mp3':'mp4');
  const [folder,setFolder]=useState('');
  const [downloadsFolder,setDownloadsFolder]=useState('');
@@ -44,6 +44,8 @@ export function QualityPicker({item,onClose,onConfirm}:{item:MediaItem;onClose:(
  const [bitrate,setBitrate]=useState<128|192|256|320>(192);
  const [sourceTitle,setSourceTitle]=useState('');
  const [options,setOptions]=useState<number[]>([]);
+ const [variants,setVariants]=useState<Record<number,MediaFormatVariant[]>>({});
+ const [selectedVariant,setSelectedVariant]=useState('');
  const [formatSizes,setFormatSizes]=useState<Record<number, number>>({});
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');
@@ -52,19 +54,21 @@ export function QualityPicker({item,onClose,onConfirm}:{item:MediaItem;onClose:(
  const pageUrl=item.pageUrl || item.url;
  useEffect(()=>{
   if (item.type !== 'video') { setLoading(false); return; }
-  let live=true; setLoading(true); setFormatError(''); setOptions([]); setFormatSizes({}); setSourceTitle('');
+  let live=true; setLoading(true); setFormatError(''); setOptions([]); setVariants({}); setSelectedVariant(''); setFormatSizes({}); setSourceTitle('');
   chrome.runtime.sendMessage({type:'GET_MEDIA_FORMATS',payload:{pageUrl}}, (reply:MediaFormatsResponse)=>{
    if(!live)return; setLoading(false);
    if(chrome.runtime.lastError || !reply || reply?.error){setFormatError(reply?.error || chrome.runtime.lastError?.message || 'Formatlar alınamadı');return;}
    const heights=[...new Set((reply?.formats||[]).map(x=>x.height).filter(x=>x>0))].sort((a,b)=>b-a);
    setOptions(heights);
+   setVariants(Object.fromEntries((reply?.formats||[]).map(option=>[option.height,option.variants||[]])));
    setFormatSizes(Object.fromEntries((reply.formats || []).filter(option => (option.approximateSize || 0) > 0).map(option => [option.height, option.approximateSize!])));
    setSourceTitle(reply.title?.trim() || '');
   });
   return ()=>{live=false};
  },[pageUrl,item.type]);
  const audio=format==='mp3'||format==='m4a';
- const selectedSize = !audio && quality ? formatSizes[quality] : undefined;
+ const chosenVariant=(variants[quality]||[]).find(v=>v.formatId===selectedVariant);
+ const selectedSize = !audio && quality ? (chosenVariant?.sizeBytes || formatSizes[quality]) : undefined;
  const direct = directMediaExtension(item);
  const outputFormats: OutFormat[] = item.type === 'audio' ? ['mp3','m4a'] : ['mp4','mkv','webm','mp3','m4a'];
  if(item.type==='image') return <div className={styles.overlay}><div className={styles.panel}><strong>Görseli kaydet</strong><p>Görsel tarayıcının indirme klasörüne kaydedilir.</p><button onClick={onClose}>Vazgeç</button><button onClick={()=>onConfirm({outputFormat:'mp4'})}>İndir</button></div></div>;
@@ -80,8 +84,18 @@ export function QualityPicker({item,onClose,onConfirm}:{item:MediaItem;onClose:(
    <label>Dosya biçimi</label>
    <div className={styles.formats}>{outputFormats.map(f=><button key={f} className={format===f?styles.selected:''} onClick={()=>setFormat(f)}>{f.toUpperCase()}</button>)}</div>
    {audio ? <><label>Ses kalitesi</label>{audio?<select value={bitrate} onChange={e=>setBitrate(Number(e.target.value) as 128|192|256|320)}><option value={128}>128 kbps</option><option value={192}>192 kbps</option><option value={256}>256 kbps</option><option value={320}>320 kbps</option></select>:<p className={styles.note}>M4A: kaynağın sunduğu en iyi ses</p>}<p className={styles.note}>MP3 seçildiğinde video değil, ses indirilip FFmpeg ile dönüştürülür. Bit hızı kaliteyi yapay olarak artırmaz.</p></>:
-    <><label>Çözünürlük</label>{loading?<p className={styles.note}>Gerçek kalite seçenekleri analiz ediliyor…</p>:formatError?null:<select value={quality} onChange={e=>setQuality(Number(e.target.value))}><option value={0}>En iyi kalite (otomatik)</option>{options.map(h=><option key={h} value={h}>{h}p{h>=2160?' · 4K':h>=1440?' · 2K':h>=1080?' · Full HD':h>=720?' · HD':''}</option>)}</select>}{!loading && !formatError && options.length===0 && <p className={styles.error}>Kaynak video için çözünürlük bulunamadı. Oturum veya kaynak erişimi gerekebilir.</p>}<p className={styles.note}>Yalnızca kaynak videonun sunduğu çözünürlükler gösterilir. Seçilen kalite yoksa otomatik düşürülmez.</p></>}
-   {selectedSize && <p className={styles.note}>Kaynak boyutu yaklaşık {formatBytes(selectedSize)}</p>}
+    <><label>Çözünürlük</label>{loading?<p className={styles.note}>Gerçek kalite seçenekleri analiz ediliyor…</p>:formatError?null:<select value={quality} onChange={e=>{setQuality(Number(e.target.value));setSelectedVariant('');}}><option value={0}>En iyi kalite (otomatik)</option>{options.map(h=><option key={h} value={h}>{h}p{h>=2160?' · 4K':h>=1440?' · 2K':h>=1080?' · Full HD':h>=720?' · HD':''}</option>)}</select>}{!loading && !formatError && options.length===0 && <p className={styles.error}>Kaynak video için çözünürlük bulunamadı. Oturum veya kaynak erişimi gerekebilir.</p>}{quality>0 && (variants[quality]||[]).length>0 &&
+      <><label>Codec / FPS / HDR</label>
+      <select aria-label="Gerçek video biçimi" value={selectedVariant}
+        onChange={e=>setSelectedVariant(e.target.value)}>
+        <option value="">Bu çözünürlükte otomatik codec</option>
+        {(variants[quality]||[]).map(v=><option key={v.formatId} value={v.formatId}>
+          {v.codec} · {v.fps||'?'} FPS · {v.dynamicRange||'SDR'} · {v.extension||'?'}
+          {v.sizeBytes?' · '+formatBytes(v.sizeBytes)+(v.sizeIsEstimate?' (tahmini)':' (kesin)'):''}
+        </option>)}
+      </select></>}
+   <p className={styles.note}>Yalnızca gerçek formatlar listelenir; seçilen codec yoksa daha düşük kaliteye sessizce geçilmez.</p></>}
+   {selectedSize && <p className={styles.note}>Kaynak boyutu {chosenVariant?.sizeIsEstimate===false?'kesin':'tahmini'}: {formatBytes(selectedSize)}</p>}
    {<><label>Kayıt konumu</label>
    <p className={styles.note}>{folderLoading ? 'İndirilenler klasörü hazırlanıyor…' : folder || 'Kayıt klasörü seçin'}</p>
    <button disabled={folderLoading || busy} onClick={chooseFolder}>Klasör değiştir…</button>
@@ -92,6 +106,8 @@ export function QualityPicker({item,onClose,onConfirm}:{item:MediaItem;onClose:(
  if(item.type!=='image'){
  await chrome.runtime.sendMessage({type:'SAVE_SETTINGS',payload:{folderMode:'default',defaultFolder:folder}});
  }
- await onConfirm({outputDir:folder||undefined,outputFormat:format,customFilename:sourceTitle ? `${sourceTitle}.${format}` : undefined,maxHeight:audio?undefined:quality||undefined,audioBitrate:audio?bitrate:undefined})}catch(e){setError(String(e))}finally{setBusy(false)}}}>{busy?'Başlatılıyor…':`${format.toUpperCase()} olarak indir`}</button></div>
+ await onConfirm({outputDir:folder||undefined,outputFormat:format,customFilename:sourceTitle ? `${sourceTitle}.${format}` : undefined,maxHeight:audio?undefined:quality||undefined,
+ selectedFormat:!audio&&selectedVariant ? selectedVariant+(chosenVariant?.hasAudio?'':'+ba') : undefined,
+ audioBitrate:audio?bitrate:undefined})}catch(e){setError(String(e))}finally{setBusy(false)}}}>{busy?'Başlatılıyor…':`${format.toUpperCase()} olarak indir`}</button></div>
   </div></div>
 }

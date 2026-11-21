@@ -5,7 +5,7 @@ from folder_policy import validate_folder
 def pick_folder():
     script = '''Add-Type -AssemblyName System.Windows.Forms
 $d = New-Object System.Windows.Forms.FolderBrowserDialog
-$d.Description = 'KLIPIVO kayıt klasörü'
+$d.Description = 'Kapcatch kayıt klasörü'
 $d.ShowNewFolderButton = $true
 if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8

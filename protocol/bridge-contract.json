@@ -1,0 +1,11 @@
+{
+  "protocolVersion": 7,
+  "minCompatibleVersion": 7,
+  "compatibilityError": "Kapcatch eklentisi ve yerel motor sürümleri uyumsuz. Lütfen uygulamayı güncelleyin.",
+  "capabilities": [
+    "formats",
+    "media_snapshots",
+    "video_tools",
+    "social_video_tools"
+  ]
+}

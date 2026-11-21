@@ -13,7 +13,7 @@ const fs=require('fs');
     args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
    const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker',{timeout:10000});
    const id=new URL(worker.url()).host;
-   await context.route('https://x.com/**',route=>route.fulfill({contentType:'text/html',body:'<title>KLIPIVO fixture</title><body>Video page fixture</body>'}));
+   await context.route('https://x.com/**',route=>route.fulfill({contentType:'text/html',body:'<title>Kapcatch fixture</title><body>Video page fixture</body>'}));
    const page=await context.newPage();await page.goto('https://x.com/test/status/123456789');
    await page.waitForTimeout(1000);
    const detected=await worker.evaluate(async()=>{

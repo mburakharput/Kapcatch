@@ -61,7 +61,7 @@ export interface MediaItem {
   /** YouTube videoları için kullanılabilir formatlar */
   availableFormats?: YouTubeFormat[];
   /** Seçili YouTube format (default: en iyi HD + ses) */
-  selectedFormat?: number;
+  selectedFormat?: string | number;
   outputDir?: string;
   userConfirmed?: boolean;
   outputFormat?: 'mp4' | 'mkv' | 'webm' | 'mp3' | 'm4a';
@@ -69,7 +69,15 @@ export interface MediaItem {
   audioBitrate?: 128 | 192 | 256 | 320;
 }
 
-export interface MediaFormatOption { height: number; fps?: number; approximateSize?: number; }
+export interface MediaFormatVariant {
+  formatId:string;codec:string;fps?:number;dynamicRange?:string;
+  extension?:string;sizeBytes?:number;sizeIsEstimate?:boolean;
+  hasAudio?:boolean;directMp4?:boolean;
+}
+export interface MediaFormatOption {
+  height:number;fps?:number;approximateSize?:number;
+  directMp4?:boolean;variants?:MediaFormatVariant[];
+}
 export interface MediaFormatsResponse { title?: string; formats: MediaFormatOption[]; error?: string; }
 
 export interface DownloadTask {
@@ -139,6 +147,8 @@ export type MessageType =
   | 'ARCHIVE_IMAGES'
   | 'PICK_FOLDER'
   | 'VALIDATE_FOLDER'
+  | 'VIDEO_CONTROL'
+  | 'VIDEO_TOOL'
   | 'SCAN_PAGE'
   | 'PAGE_MEDIA_FOUND'
   | 'START_DOWNLOAD'
@@ -171,7 +181,7 @@ export interface StartDownloadPayload {
   /** Kullanıcının özelleştirdiği dosya adı */
   customFilename?: string;
   /** YouTube formatı için seçili itag */
-  selectedFormat?: number;
+  selectedFormat?: string | number;
   outputDir?: string;
   userConfirmed?: boolean;
   original?: boolean;
@@ -180,7 +190,7 @@ export interface StartDownloadPayload {
   audioBitrate?: 128 | 192 | 256 | 320;
 }
 
-export interface MediaFormatOption { height: number; fps?: number; approximateSize?: number; }
+
 export interface MediaFormatsResponse { title?: string; formats: MediaFormatOption[]; error?: string; }
 
 export interface DownloadProgressPayload {

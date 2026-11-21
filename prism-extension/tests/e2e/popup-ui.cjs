@@ -6,7 +6,7 @@ const path=require('path');const fs=require('fs');
  try{
  const context=await browser.newContext({viewport:{width:460,height:700}});
  const dist=path.resolve(__dirname,'../../dist');
- await context.route('https://klipivo.test/**',route=>{
+ await context.route('https://kapcatch.test/**',route=>{
   const name=new URL(route.request().url()).pathname;
   const file=path.resolve(dist,'.'+name);
   if(!file.startsWith(dist+path.sep))return route.abort();
@@ -31,7 +31,7 @@ const path=require('path');const fs=require('fs');
    }
   }};
  });
- const page=await context.newPage();const url='https://klipivo.test/src/popup/index.html';
+ const page=await context.newPage();const url='https://kapcatch.test/src/popup/index.html';
  await page.goto(url);await page.getByRole('button',{name:'İndir',exact:true}).first().click();
  await page.getByRole('dialog').waitFor();
  await page.getByRole('dialog').locator('select').first().selectOption('720');

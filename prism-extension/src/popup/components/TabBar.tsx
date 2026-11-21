@@ -2,7 +2,7 @@ import React from 'react';
 import { PlatformIcon } from './PlatformIcon';
 import styles from '../styles/TabBar.module.css';
 
-type Tab = 'media' | 'downloads' | 'settings';
+type Tab = 'media' | 'downloads' | 'tools' | 'settings';
 
 interface TabBarProps {
   activeTab: Tab;
@@ -15,6 +15,7 @@ interface TabBarProps {
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'media', label: 'Medya', icon: '▤' },
   { id: 'downloads', label: 'İndirmeler', icon: '↓' },
+  { id: 'tools', label: 'Araçlar', icon: '✂' },
   { id: 'settings', label: 'Ayarlar', icon: '⚙' },
 ];
 
