@@ -10,6 +10,7 @@ ProcessManager — Alt process yönetimi (yt-dlp, gallery-dl, FFmpeg)
 """
 
 import asyncio
+from collections import deque
 import os
 
 async def stop_process(proc):
@@ -37,6 +38,9 @@ from typing import Any, Dict, List, Optional, Tuple
 import config
 from core.x_post import canonical_x_post
 from core.platforms import platform_for_url
+from core.yt_dlp_sidecar import command_for_engine
+from core.safe_logging import redact_diagnostics
+from core.ssrf_proxy import GuardedProxy, configured_command, guarded_yt_dlp_command
 
 logger = logging.getLogger(__name__)
 
@@ -53,11 +57,10 @@ class ProcessManager:
         logger.info('⚙️  ProcessManager başlatılıyor...')
         
         # Toollar kontrol et
-        # Always use the yt-dlp version belonging to this Prism build.
+        # Always use the yt-dlp version belonging to this Kapcatch build.
         # In development, use the current Python interpreter. In a PyInstaller
         # build, invoke our own frozen executable's yt-dlp CLI entry point.
-        self.yt_dlp_command = ([sys.executable, '--yt-dlp-cli'] if getattr(sys, 'frozen', False)
-                               else [sys.executable, '-m', 'yt_dlp'])
+        self.yt_dlp_command = command_for_engine()
         self.yt_dlp_path = self.yt_dlp_command[0]
         self.gallery_dl_command = ([sys.executable, '--gallery-dl-cli'] if getattr(sys, 'frozen', False)
                                    else [sys.executable, '-m', 'gallery_dl'])
@@ -75,7 +78,8 @@ class ProcessManager:
         if urlparse(url).scheme != 'https' or platform_for_url(url) == 'generic':
             raise ValueError('Format analizi yalnızca desteklenen HTTPS platformlarında yapılabilir')
         cmd = [*self.yt_dlp_command, '--ignore-config', '--no-playlist', '--skip-download',
-               '--dump-single-json', '--encoding', 'utf-8', '--no-warnings']
+               '--dump-single-json', '--encoding', 'utf-8', '--no-warnings',
+               '--proxy', '']
         try:
             info, error = await asyncio.wait_for(self._extract_formats(cmd, url), timeout=45)
             if post_url and error and '404' in error:
@@ -89,29 +93,90 @@ class ProcessManager:
         entries = info.get('entries')
         if isinstance(entries, list):
             info = next((entry for entry in entries if entry and entry.get('formats')), info)
+        # Keep the existing grouped-by-height contract while exposing all
+        # real codec/FPS/HDR variants without inventing unavailable formats.
         formats = {}
         for f in info.get('formats', []):
             height = f.get('height')
             if not isinstance(height, int) or not 144 <= height <= 4320 or f.get('vcodec') == 'none':
                 continue
             direct_mp4 = f.get('ext') == 'mp4' and f.get('protocol') in ('https', 'http')
-            if height not in formats or direct_mp4:
-                formats[height] = {'height': height, 'fps': f.get('fps'), 'directMp4': direct_mp4,
-                                   'approximateSize': f.get('filesize') or f.get('filesize_approx')}
-        return {'title':info.get('title'), 'formats':sorted(formats.values(),key=lambda x:-x['height'])}
+            bitrate = f.get('filesize') if isinstance(f.get('filesize'), int) else None
+            estimated = f.get('filesize_approx') if isinstance(f.get('filesize_approx'), int) else None
+            variant = {
+                'formatId': str(f.get('format_id') or '')[:80],
+                'codec': str(f.get('vcodec') or 'bilinmiyor')[:80],
+                'fps': f.get('fps') if isinstance(f.get('fps'), (int, float)) else None,
+                'dynamicRange': str(f.get('dynamic_range') or 'SDR')[:25],
+                'extension': str(f.get('ext') or '')[:16],
+                'sizeBytes': bitrate if bitrate and bitrate > 0 else estimated,
+                'sizeIsEstimate': not bool(bitrate and bitrate > 0),
+                'hasAudio': f.get('acodec') not in ('none', None),
+                'directMp4': direct_mp4,
+            }
+            record = formats.setdefault(height, {
+                'height': height, 'fps': f.get('fps'), 'directMp4': False,
+                'approximateSize': None, 'variants': [],
+            })
+            if variant['formatId'] and not any(v['formatId'] == variant['formatId'] for v in record['variants']):
+                record['variants'].append(variant)
+            if direct_mp4 and not record['directMp4']:
+                record.update(fps=f.get('fps'), directMp4=True)
+            if not record['approximateSize'] and variant['sizeBytes']:
+                record['approximateSize'] = variant['sizeBytes']
+        for entry in formats.values():
+            entry['variants'].sort(key=lambda v: (not v['directMp4'], -(v['fps'] or 0)))
+        return {'title':info.get('title'), 'duration': info.get('duration'), 'thumbnail': info.get('thumbnail'), 'formats':sorted(formats.values(),key=lambda x:-x['height'])}
 
     async def _extract_formats(self, command, url):
+        async with GuardedProxy() as guard:
+            return await self._extract_formats_guarded(guarded_yt_dlp_command(command, guard.url), url)
+
+    async def _extract_formats_guarded(self, command, url):
+        """Collect bounded yt-dlp metadata; stop the child on overflow/cancel.
+
+        Metadata is untrusted: playlist and format dumps must never allocate
+        unlimited memory while the UI is waiting for a preview.
+        """
+        max_stdout = 8 * 1024 * 1024
+        max_stderr = 64 * 1024
         proc = await asyncio.create_subprocess_exec(
             *command, '--', url, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+
+        async def bounded_read(stream, maximum):
+            buffer = bytearray()
+            while True:
+                chunk = await stream.read(min(65536, maximum + 1 - len(buffer)))
+                if not chunk:
+                    return bytes(buffer)
+                buffer.extend(chunk)
+                if len(buffer) > maximum:
+                    raise ValueError('Medya bilgisi güvenli boyut sınırını aştı')
+
         try:
-            stdout, stderr = await proc.communicate()
-        except asyncio.CancelledError:
+            # Legacy offline process mocks implement communicate() only.
+            if not hasattr(proc, 'stdout') or not hasattr(proc, 'stderr'):
+                stdout, stderr = await proc.communicate()
+                if len(stdout) > max_stdout or len(stderr) > max_stderr:
+                    raise ValueError('Medya bilgisi güvenli boyut sınırını aştı')
+            else:
+                stdout, stderr = await asyncio.gather(
+                    bounded_read(proc.stdout, max_stdout),
+                    bounded_read(proc.stderr, max_stderr))
+                await proc.wait()
+        except BaseException:
             await stop_process(proc)
             raise
         if proc.returncode:
-            return None, stderr.decode('utf-8', 'replace').strip() or 'Format analizi başarısız'
-        return json.loads(stdout.decode('utf-8')), None
+            return None, stderr.decode('utf-8', 'replace').strip()[-500:] or 'Format analizi başarısız'
+        try:
+            info = json.loads(stdout.decode('utf-8'))
+        except (ValueError, UnicodeError) as exc:
+            raise ValueError('Medya kaynağından geçersiz analiz verisi alındı') from exc
+        if not isinstance(info, dict):
+            raise ValueError('Medya kaynağından geçersiz analiz verisi alındı')
+        return info, None
 
     async def run_yt_dlp(
         self,
@@ -140,6 +205,7 @@ class ProcessManager:
                 'stderr': str,
             }
         """
+        guard = GuardedProxy()
         result = {
             'success': False,
             'output_file': None,
@@ -180,9 +246,14 @@ class ProcessManager:
             if extra_args:
                 cmd.extend(extra_args)
             
-            logger.info(f'▶️  yt-dlp başlatılıyor: {url} | format={format_spec}')
+            from urllib.parse import urlsplit
+            logger.info('▶️ yt-dlp başlatılıyor: host=%s | format=%s',
+                        urlsplit(url).hostname, format_spec)
             
-            # Process çalıştır
+            # Guard applies to extractor and media requests, including redirects.
+            # This remains a proxy mitigation, not an OS-enforced sandbox.
+            await guard.start()
+            cmd = guarded_yt_dlp_command(cmd, guard.url)
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
@@ -191,7 +262,9 @@ class ProcessManager:
             )
             
             # Stream real yt-dlp progress while keeping the complete diagnostics.
-            output_lines, error_lines = [], []
+            # Long-running downloads can emit thousands of progress updates.
+            # Keep bounded diagnostics; the final after_move path is printed last.
+            output_lines, error_lines = deque(maxlen=2000), deque(maxlen=2000)
             stream_sizes: dict[str, tuple[int, int | None]] = {}
             def report_line(line: str):
                 if not progress_callback:
@@ -268,16 +341,18 @@ class ProcessManager:
                 detail = result['stderr'] or result['stdout']
                 error_lines = [line.strip() for line in detail.splitlines() if 'ERROR:' in line]
                 summary = error_lines[-1] if error_lines else (detail.strip().splitlines()[-1] if detail.strip() else 'ayrinti yok')
-                result['error'] = f'yt-dlp exit code {proc.returncode}: {summary[:600]}'
-                logger.error('yt-dlp failed (%s): %s', proc.returncode, detail[-8000:])
+                result['error'] = f'yt-dlp exit code {proc.returncode}: {redact_diagnostics(summary)[:600]}'
+                logger.error('yt-dlp failed (%s): %s', proc.returncode, redact_diagnostics(detail[-8000:]))
 
         except FileNotFoundError:
             result['error'] = 'yt-dlp not found. Install: pip install yt-dlp'
             logger.error(result['error'])
         except Exception as e:
             result['error'] = f'yt-dlp error: {e}'
-            logger.error(result['error'], exc_info=True)
+            logger.error(redact_diagnostics(result['error']), exc_info=True)
         
+        finally:
+            await guard.close()
         return result
     
     async def run_gallery_dl(
@@ -304,6 +379,7 @@ class ProcessManager:
                 'stderr': str,
             }
         """
+        guard = GuardedProxy()
         result = {
             'success': False,
             'output_dir': output_dir,
@@ -330,9 +406,13 @@ class ProcessManager:
             if extra_args:
                 cmd.extend(extra_args)
             
-            logger.info(f'▶️  gallery-dl başlatılıyor: {url}')
+            from urllib.parse import urlsplit
+            logger.info('▶️ gallery-dl başlatılıyor: host=%s', urlsplit(url).hostname)
             
-            # Process çalıştır
+            # All gallery-dl HTTP requests are routed through the same checked proxy.
+            # A proxy does not prevent a non-cooperating child from opening raw sockets.
+            await guard.start()
+            cmd = configured_command(cmd, guard.url)
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
@@ -379,6 +459,9 @@ class ProcessManager:
             result['error'] = f'gallery-dl error: {e}'
             logger.error(result['error'], exc_info=True)
         
+        finally:
+            await guard.close()
+
         return result
     
     async def run_ffmpeg(
@@ -413,12 +496,16 @@ class ProcessManager:
         
         try:
             # Temel komut
+            # Local editing is intentionally offline. Disallow FFmpeg network
+            # protocols even if a playlist/container or future caller references
+            # remote media. (yt-dlp's own postprocessor is a separate process.)
+            from core.local_media_policy import local_ffmpeg_args
             cmd = [
                 self.ffmpeg_path,
                 '-loglevel', config.FFMPEG_LOG_LEVEL,
                 '-progress', 'pipe:1',  # Progress reporting
                 '-n',  # Never overwrite an existing user file
-                *args,
+                *local_ffmpeg_args(args),
             ]
             
             logger.info(f'▶️  FFmpeg başlatılıyor: {" ".join(args[:3])}...')

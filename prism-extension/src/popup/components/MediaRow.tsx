@@ -23,7 +23,7 @@ const TYPE_LABEL: Record<MediaItem['type'], string> = {
 export function MediaRow({ item, onDownload }: MediaRowProps): React.ReactElement {
   const [downloading, setDownloading] = useState(false);
   const [showFormatMenu, setShowFormatMenu] = useState(false);
-  const [selectedFormat, setSelectedFormat] = useState<number | undefined>(item.selectedFormat);
+  const [selectedFormat, setSelectedFormat] = useState<MediaItem['selectedFormat']>(item.selectedFormat);
 
   const handleDownload = async () => {
     if (downloading) return;

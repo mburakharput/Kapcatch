@@ -33,6 +33,11 @@ const chromeMock = {
   },
   runtime: {
     sendMessage: vi.fn(),
+    // Native Messaging is present in Chrome/Edge but absent from jsdom.
+    // Default to a clear failed bridge; individual tests mock host replies.
+    sendNativeMessage: vi.fn((_host: string, _message: unknown,
+      callback: (reply: {ok: boolean; error: string}) => void) =>
+      callback({ok: false, error: 'Mock Native Host bağlı değil'})),
     onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
     lastError: undefined as { message: string } | undefined,
   },

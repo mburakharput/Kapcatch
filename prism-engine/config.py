@@ -1,5 +1,5 @@
 """
-Prism Motor — Konfigürasyon
+Kapcatch Motor — Konfigürasyon
 """
 
 import os
@@ -30,8 +30,8 @@ FFMPEG_LOG_LEVEL = 'info'  # 'quiet', 'panic', 'error', 'warning', 'info', 'verb
 # HTTP API
 API_HOST = 'localhost'
 API_PORT = 9999
-API_TITLE = 'Prism Download Manager API'
-API_VERSION = '0.3.0'
+API_TITLE = 'Kapcatch API'
+API_VERSION = '0.4.0'
 
 # Cleanup otomatiği
 AUTO_CLEANUP_ENABLED = True

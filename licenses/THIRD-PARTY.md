@@ -11,3 +11,9 @@ Python package metadata and actual build versions are recorded in RELEASE-INFO.j
 
 - curl-cffi 0.17.0: https://github.com/lexiforest/curl_cffi — MIT; bundled libcurl and dependencies retain their own notices.
 - gallery-dl 1.32.19: https://github.com/mikf/gallery-dl — GPL-2.0.
+
+## Platform brand glyphs
+
+- YouTube, Instagram, X, TikTok, Facebook, Reddit, Pinterest, Snapchat, Bluesky, LinkedIn, Telegram, Tumblr, Vimeo, Dailymotion, Twitch, Bilibili, VK and SoundCloud shapes: **Font Awesome Free 6.7.2**, Fonticons, Inc., icons licensed under **CC BY 4.0**. Source: https://fontawesome.com/icons and https://fontawesome.com/license/free . The vector outlines were rendered as coloured PNGs with a consistent white rounded tile for readability.
+- Kick and Rumble shapes: **Simple Icons**, CC0 1.0; sources: https://github.com/simple-icons/simple-icons/blob/develop/icons/kick.svg and https://github.com/simple-icons/simple-icons/blob/develop/icons/rumble.svg . Colour applied for visibility.
+- Brand names and logos are trademarks of their owners. Logo inclusion does not imply endorsement or affiliation.

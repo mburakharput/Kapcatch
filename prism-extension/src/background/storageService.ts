@@ -3,10 +3,10 @@
  * Service worker yeniden başladığında indirme durumu korunur.
  * 
  * Kalıcılık Mimarisi:
- * - prism_downloads: Etkin görevler (pending, in_progress, paused)
- * - prism_history: Tamamlanan görevler (completed, failed, cancelled)
- * - prism_settings: Kullanıcı ayarları
- * - prism_motor_health: Motor sağlık durumu cache'i
+ * - prism_downloads (eski sürümlerle uyumlu kalıcı anahtar): Etkin görevler (pending, in_progress, paused)
+ * - prism_history (eski sürümlerle uyumlu kalıcı anahtar): Tamamlanan görevler (completed, failed, cancelled)
+ * - prism_settings (eski sürümlerle uyumlu kalıcı anahtar): Kullanıcı ayarları
+ * - prism_motor_health (eski sürümlerle uyumlu kalıcı anahtar): Motor sağlık durumu cache'i
  */
 
 import type { DownloadTask, UserSettings } from '../shared/types';

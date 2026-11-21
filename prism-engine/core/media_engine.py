@@ -8,8 +8,10 @@ MediaEngine — Media indirme orkestrayonu
 - Cache management
 """
 
+import asyncio
 import logging
 import uuid
+import re
 from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
@@ -18,6 +20,7 @@ import config
 from core.process_manager import ProcessManager
 from core.video_processor import VideoProcessor
 from core.x_post import canonical_x_post
+from core.image_download import download_image, is_media_image_url
 from core.platforms import platform_for_url
 
 logger = logging.getLogger(__name__)
@@ -76,7 +79,7 @@ class MediaEngine:
             # Use a real supported platform page URL rather than ephemeral CDN/blob URL.
             # Never use page URL for generic downloads or unrelated domains.
             platform = self.detect_platform(page_url) if page_url else 'generic'
-            if page_url and platform != 'generic':
+            if page_url and platform != 'generic' and not (media_type == 'image' and is_media_image_url(url)):
                 parsed = urlparse(page_url)
                 if parsed.scheme in ('http', 'https') and parsed.hostname and (
                     platform != 'twitter' or canonical_x_post(page_url)
@@ -121,6 +124,13 @@ class MediaEngine:
                 raise ValueError('Geçersiz çözünürlük')
             if audio_bitrate is not None and audio_bitrate not in (128,192,256,320):
                 raise ValueError('Geçersiz ses bit hızı')
+            # Selected CDN image: save exactly one verified file. HTML/redirects and
+            # private hosts are rejected; output is atomic, never overwritten.
+            if media_type == 'image' and is_media_image_url(url):
+                image_file = await asyncio.to_thread(download_image, url, output_path)
+                return {'success': True, 'output_file': image_file, 'file_count': 1,
+                        'platform': platform, 'error': None}
+
             # A single verified yt-dlp pipeline for formats and audio conversion
             # across supported platforms. Preserve gallery-dl for image carousels.
             if media_type != 'image' and media_type != 'carousel':
@@ -128,14 +138,25 @@ class MediaEngine:
                 if output_format in ('mp3','m4a'):
                     download_path = output_path / '.klipivo-work' / uuid.uuid4().hex
                     download_path.mkdir(parents=True)
-                    fmt = 'bestaudio/best'
+                    # No video fallback: audio-only formats are mandatory for MP3/M4A.
+                    fmt = 'bestaudio'
                     # Always encode explicitly: yt-dlp may copy an existing M4A
                     # stream and otherwise ignore the requested target bitrate.
                     extra = []
                 else:
-                    fmt = f'bv*[height={max_height}]+ba/b[height={max_height}]' if max_height else 'bv*+ba/b'
-                    if post_url and output_format == 'mp4' and max_height:
-                        fmt = f'b[ext=mp4][protocol^=http][height={max_height}]/{fmt}'
+                    # An explicit format ID is strict: never replace it with
+                    # "best" or an unannounced lower resolution.
+                    if format_spec:
+                        if not isinstance(format_spec, str) or not re.fullmatch(
+                            r'[a-zA-Z0-9_.-]{1,80}(?:\+ba)?', format_spec
+                        ):
+                            raise ValueError('Seçilen video formatı geçersiz')
+                        fmt = format_spec
+                    else:
+                        fmt = (f'bv*[height={max_height}]+ba/b[height={max_height}]'
+                               if max_height else 'bv*+ba/b')
+                        if post_url and output_format == 'mp4' and max_height:
+                            fmt = f'b[ext=mp4][protocol^=http][height={max_height}]/{fmt}'
                     extra = ['--merge-output-format',output_format, '--recode-video',output_format]
                 response = await self.process_manager.run_yt_dlp(
                     url, fmt, str(download_path / '%(title)s.%(ext)s'),
