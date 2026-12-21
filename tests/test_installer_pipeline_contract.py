@@ -95,14 +95,22 @@ if __name__=='__main__':
 # Release gate discovery/validation (kept beside installer safety contracts).
 
 def test_root_and_engine_suites_are_discovered_in_full():
-    assert "python -m pytest -q (Join-Path $root 'tests')" in read('installer/verify-source.ps1')
-    assert 'python -m pytest -q tests' in read('installer/verify-source.ps1')
-    assert 'test_*.py' not in read('installer/verify-source.ps1') or '$rootPatterns' not in read('installer/verify-source.ps1')
+    gate = read('installer/verify-source.ps1')
+    runner = read('installer/run-source-tests.py')
+    assert 'run-source-tests.py' in gate
+    assert "str(ROOT / 'tests')" in runner
+    assert "ROOT / 'prism-engine'" in runner
+    assert "'pytest', '-v'" in runner
+    assert 'test_*.py' not in gate
+
 
 def test_qt_offscreen_and_extension_validation_are_mandatory():
-    assert "$env:QT_QPA_PLATFORM = 'offscreen'" in read('installer/verify-source.ps1')
-    for action in ('npm.cmd run typecheck', 'npm.cmd test', 'npm.cmd run build'):
-        assert action in read('installer/verify-source.ps1')
+    runner = read('installer/run-source-tests.py')
+    assert "env['QT_QPA_PLATFORM'] = 'offscreen'" in runner
+    for action in ("'typecheck'", "'test'", "'build'"):
+        assert action in runner
+    assert "'--junitxml='" in runner
+
 
 def test_source_gate_does_not_build_or_publish_installers():
     assert 'installer\\build-windows.ps1 -' not in read('installer/verify-source.ps1')

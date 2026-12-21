@@ -88,3 +88,14 @@ varsa depo güncellemesinde onu silin veya tetikleyicisini yalnızca
 `workflow_dispatch` olacak biçimde güncelleyin. Aksi hâlde eski workflow'lar
 taslak PR açınca da çalışabilir. Ayrıca GitHub'da varsayılan başka dallarda
 mevcut otomatik workflow'lar bu paketten etkilenmez.
+
+
+## İzole ve yeniden kullanılabilir test ortamı (2026-11-23)
+
+`installer/verify-source.ps1` artık `installer/test-environment.ps1` ile yalnızca proje içindeki `.venv` ortamını hazırlar; Python 3.12 ve `prism-engine/requirements.txt` + PySide6/pytest-qt bağımlılıkları parmak izi değişmedikçe yeni ortam oluşturmaz. Mevcut ortamın güncellenmesi gerekiyorsa eskisini yedekleyerek yeniden oluşturur; kurulum başarısızsa önceki ortamı geri yüklemeye çalışır. Sistem Python ortamına bağımlılık kurulmaz.
+
+Eklenti için `prism-extension/package-lock.json` ve Node sürümü kontrol edilir. Kilit/parmak izi değişmediği sürece hazır `node_modules` kullanılır; aksi hâlde `npm ci` çalışır. Ortamları zorla sıfırlamak için `-ForceEnvironment`, eski çağrılara uyumluluk için `-InstallDependencies` kullanılır. `-SkipAudioConversion` seçeneği yalnızca FFmpeg entegrasyon testini bilinçli şekilde atlar.
+
+**Canlı takip:** `installer/run-source-tests.py` kaynak kabulünü, Python sözdizimini, masaüstü/security/installer pytest testlerini, FFmpeg kullanılabilirliğini, motor pytest testlerini, TypeScript tip kontrolünü, Vitest'i ve Vite derlemesini sırayla çalıştırır. Pytest `-v` çıktısı test adı ve tamamlanma yüzdesini gösterir. Her aşama süre/durum bilgisiyle görünür; `last-run.json` genel raporu ve pytest JUnit XML raporları `.kapcatch-test-cache/reports/` altında tutulur. Başarısızlıktan sonra yeşil başarı ilan edilmez. Bu dizin ve `.venv` Git tarafından izlenmez ve kaynak ZIP'ine eklenmez.
+
+**Windows kabulü:** İlk kurulum, ikinci çalıştırmada cache reuse, gereksinim değişikliği sonrası rebuild, `-ForceEnvironment`, başarısız testte rapor, Windows/PySide6 görsel testleri ve manuel GitHub Actions çalıştırması Windows 11'de ayrıca doğrulanmalıdır. Linux'taki Qt dışı regresyon testleri Windows çalışma kanıtı yerine geçmez.

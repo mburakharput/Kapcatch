@@ -9,7 +9,10 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Port -lt 1024 -or $Port -gt 65535) { throw 'Port must be between 1024 and 65535' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$python = (Get-Command python.exe -ErrorAction Stop).Source
+# Use the same isolated interpreter as verify-source.ps1, including when
+# /test was not requested and the previously prepared venv exists.
+$isolatedPython = Join-Path $root '.venv\Scripts\python.exe'
+$python = if (Test-Path $isolatedPython) { $isolatedPython } else { (Get-Command python.exe -ErrorAction Stop).Source }
 $previousPort = $env:KLIPIVO_PORT
 $previousHome = $env:KLIPIVO_HOME
 $env:KLIPIVO_PORT = "$Port"
@@ -96,6 +99,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Source validation failed; desktop was not started' }
     }
 
+    # Source verification may have created/refreshed .venv; choose it afterwards.
+    if (Test-Path $isolatedPython) { $python = $isolatedPython }
     $ready = $reuseExistingEngine
     $engineOut = Join-Path $env:KLIPIVO_HOME 'engine-stdout.log'
     $engineErr = Join-Path $env:KLIPIVO_HOME 'engine-stderr.log'
