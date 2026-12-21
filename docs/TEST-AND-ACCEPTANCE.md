@@ -1,4 +1,4 @@
-# Kapcatch 0.4.0-rc1 — Test beklentileri ve kabul durumu
+# Kapcatch 0.4.0 — Test beklentileri ve kabul durumu
 
 **Son kaynak temizliği:** 20 Kasım 2026. Otomatik test çıktıları, hangi kaynak paketinde çalıştırıldıklarına göre değerlendirilir; başka bir paketin sayıları bu paketin kabul kanıtı değildir.
 

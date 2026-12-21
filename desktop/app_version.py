@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-DEFAULT_VERSION = "0.4.0-rc1"
+DEFAULT_VERSION = "0.4.0"
 VERSION_FILE = Path(__file__).resolve().parent / "app-version.json"
 
 

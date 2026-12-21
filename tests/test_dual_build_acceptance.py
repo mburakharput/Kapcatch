@@ -20,7 +20,7 @@ class DualBuildAcceptanceTests(unittest.TestCase):
         self.root.mkdir()
         self.stage.mkdir()
         self.cfg = {
-            "version": "0.4.0-rc1",
+            "version": "0.4.0",
             "repository": "mburakharput/uygulama-guncellemeleri",
             "asset_prefix": "Kapcatch",
             "tag_prefix": "Kapcatch-v",
@@ -43,7 +43,7 @@ class DualBuildAcceptanceTests(unittest.TestCase):
         (self.root / "release-config.json").write_text(json.dumps(self.cfg), encoding="utf-8")
 
     def test_source_accepts_key_not_yet_generated(self):
-        self.assertEqual(gate.check_source(self.root)["version"], "0.4.0-rc1")
+        self.assertEqual(gate.check_source(self.root)["version"], "0.4.0")
 
     def test_final_release_requires_actual_public_key(self):
         with self.assertRaisesRegex(ValueError, "public key"):
@@ -61,14 +61,14 @@ class DualBuildAcceptanceTests(unittest.TestCase):
             gate.check_source(self.root)
 
     def test_stage_accepts_native_layout(self):
-        self.assertEqual(gate.check_stage(self.stage, self.root)["version"], "0.4.0-rc1")
+        self.assertEqual(gate.check_stage(self.stage, self.root)["version"], "0.4.0")
 
     def test_stage_accepts_flat_packpilot_layout(self):
         for name, alternatives in gate.REQUIRED.items():
             if len(alternatives) == 2:
                 source = self.stage / alternatives[0]
                 source.rename(self.stage / alternatives[1])
-        self.assertEqual(gate.check_stage(self.stage, self.root)["version"], "0.4.0-rc1")
+        self.assertEqual(gate.check_stage(self.stage, self.root)["version"], "0.4.0")
 
     def test_stage_rejects_missing_component(self):
         (self.stage / "motor/ffmpeg.exe").unlink()
@@ -84,7 +84,7 @@ class DualBuildAcceptanceTests(unittest.TestCase):
 
     def test_stage_rejects_mismatched_component_manifest(self):
         target = self.stage / "motor/kapcatch-component-manifest.json"
-        target.write_text(json.dumps({"version": "0.4.0-rc1", "files": {}}), encoding="utf-8")
+        target.write_text(json.dumps({"version": "0.4.0", "files": {}}), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "component hashes"):
             gate.check_stage(self.stage, self.root)
 

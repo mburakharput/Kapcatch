@@ -1,8 +1,8 @@
 {
   "product": "Kapcatch",
-  "version": "0.4.0-rc1",
+  "version": "0.4.0",
   "date": "2026-11-13",
-  "status": "0.4.0-rc1-stability-fixes-pending-windows-acceptance",
+  "status": "0.4.0-stability-fixes-pending-windows-acceptance",
   "platform": "Windows x64",
   "components": {
     "desktop": "0.4.0",

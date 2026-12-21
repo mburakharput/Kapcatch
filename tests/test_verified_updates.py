@@ -285,7 +285,7 @@ class PackPilotUpdatesTests(unittest.TestCase):
             self.assertFalse(check_update(installed_version(file), release,
                                           channel=CHANNEL)["update_available"])
             file.write_text('{"version":"invalid"}', encoding="utf-8")
-            self.assertEqual(installed_version(file), "0.4.0-rc1")
+            self.assertEqual(installed_version(file), "0.4.0")
         self.assertFalse(safe_release_url("https://github.com.evil.test/file"))
         with self.assertRaises(UpdateError):
             CheckedRedirects().redirect_request(

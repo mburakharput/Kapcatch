@@ -14,13 +14,13 @@ python installer/accept-build.py --mode source --root .
 ## Uygulama derlemesi
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -Version "0.4.0-rc1" -Publisher "mburakharput" -ProductName "Kapcatch" -FileDescription "Kapcatch Medya İndirme Merkezi" -IconPath ".\branding\kapcatch.ico" -AllowUnsignedLocalBuild
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build-windows.ps1 -Version "0.4.0" -Publisher "mburakharput" -ProductName "Kapcatch" -FileDescription "Kapcatch Medya İndirme Merkezi" -IconPath ".\branding\kapcatch.ico" -AllowUnsignedLocalBuild
 ```
 
 PackPilot gerçek yayın için `-AllowUnsignedLocalBuild` kullanmaz; `release-config.json` açık anahtarını **önceden** hazırlar. Derlenen `dist/` içinde `Kapcatch.exe`, mevcut teknik adlarıyla `prism-motor.exe` ve `prism-native-host.exe`, `ffmpeg.exe`, `ffprobe.exe`, `deno.exe`, `_internal/`, `extension/` ve bileşen manifesti bulunmalıdır.
 
 ```powershell
-python installer/accept-build.py --mode stage --stage .\dist --root . --version 0.4.0-rc1
+python installer/accept-build.py --mode stage --stage .\dist --root . --version 0.4.0
 ```
 
 ## Yayın kabulü (PackPilot oluşturur)

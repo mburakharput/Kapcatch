@@ -27,7 +27,7 @@ Kaynak doğrulaması boş açık anahtarla yapılabilir. Ancak gerçek imzalı y
 
 ```powershell
 python installer/accept-build.py --mode source --root .
-python installer/accept-build.py --mode stage --stage .\dist --root . --version 0.4.0-rc1
+python installer/accept-build.py --mode stage --stage .\dist --root . --version 0.4.0
 python installer/verify_packpilot_release.py --manifest .\release\Kapcatch-manifest.json --signature .\release\Kapcatch-manifest.json.sig --setup .\release\Kapcatch-Setup-x64.exe --config release-config.json
 ```
 

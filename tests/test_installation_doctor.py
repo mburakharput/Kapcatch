@@ -23,7 +23,7 @@ class DoctorTests(unittest.TestCase):
             file.write_bytes(value)
             hashes[relative] = hashlib.sha256(value).hexdigest()
         (root / "kapcatch-component-manifest.json").write_text(
-            json.dumps({"version": "0.4.0-rc1", "files": hashes}), encoding="utf-8"
+            json.dumps({"version": "0.4.0", "files": hashes}), encoding="utf-8"
         )
         return hashes
 
@@ -32,7 +32,7 @@ class DoctorTests(unittest.TestCase):
             root = pathlib.Path(directory)
             self.make_installation(root)
             self.assertEqual(installation_report(root)["issues"], [])
-            self.assertEqual(installation_report(root)["version"], "0.4.0-rc1")
+            self.assertEqual(installation_report(root)["version"], "0.4.0")
 
     def test_tampered_file_is_detected(self):
         with tempfile.TemporaryDirectory() as directory:

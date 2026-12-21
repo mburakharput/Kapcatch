@@ -1,6 +1,6 @@
 # Post-install payload and motor-health check. No download is initiated.
 param([Parameter(Mandatory=$true)][string]$InstallDir,
-      [string]$ExpectedVersion='0.4.0-rc1')
+      [string]$ExpectedVersion='0.4.0')
 $ErrorActionPreference='Stop'
 $engine=$null
 $previousHome=$env:KLIPIVO_HOME
